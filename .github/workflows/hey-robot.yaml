@@ -1,0 +1,324 @@
+---
+# yamllint disable rule:comments rule:line-length rule:truthy
+# This fork's standalone image: upstream releases with this fork's commit(s)
+# rebased on top, so that Hey Robot is the only wake word it verifies.
+#
+#   docker pull ghcr.io/<owner>/app-voice-support-standalone:latest
+#
+# Every 12 hours this checks upstream's latest published GitHub release. If
+# that release is not yet an ancestor of this fork's main, the second job
+# rebases this fork's commit(s) onto the release tag, smoke-tests and
+# publishes the Docker image tagged `:latest` and `:<release>`, and
+# force-pushes (`--force-with-lease`) the rebased `main` back to `origin`.
+# Otherwise the build job is skipped cleanly.
+#
+# Pushes directly to `main` (or manual runs when already up to date) rebuild
+# the current `main` without pulling unreleased upstream commits. Rebase
+# pushes authored/committed by `github-actions[bot]` skip the duplicate build.
+#
+# `voice_support/wake.yaml` is merged by the `fork-wins` driver
+# (.gitattributes), configured with `git merge-file --theirs %A %O %B` for
+# `git rebase`, so upstream tuning its own wake words never conflicts; any
+# other conflict fails the run so it can be rebased by hand.
+#
+# Repository secret `UPSTREAM_SYNC_TOKEN` (a PAT with `Contents: Read and
+# write` and `Workflows: Read and write`) is required for pushing rebased
+# commits, because rebasing rewrites the commit that modifies
+# `.github/workflows/hey-robot.yaml` which `GITHUB_TOKEN` cannot push.
+name: Hey Robot
+
+run-name: >-
+  ${{ github.event_name == 'schedule' && 'Check upstream release' ||
+      github.event_name == 'workflow_dispatch' && 'Manual sync & build' ||
+      'Build from main' }}
+
+on:
+  schedule:
+    - cron: "23 */12 * * *"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: OHF-Voice/app-voice-support
+  UPSTREAM_URL: https://github.com/OHF-Voice/app-voice-support.git
+
+jobs:
+  check:
+    name: Check upstream release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      should_sync: ${{ steps.release.outputs.should_sync }}
+      should_build: ${{ steps.release.outputs.should_build }}
+      release_tag: ${{ steps.release.outputs.release_tag }}
+      release_version: ${{ steps.release.outputs.release_version }}
+      release_sha: ${{ steps.release.outputs.release_sha }}
+      has_release: ${{ steps.release.outputs.has_release }}
+    steps:
+      - name: Check out code from GitHub
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          fetch-depth: 0
+
+      - name: Check latest upstream release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          release_json="$(curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest")"
+
+          release_tag="$(echo "${release_json}" | jq -r '.tag_name // empty')"
+          if [[ -z "${release_tag}" ]]; then
+            echo "::error::Could not determine latest upstream release tag from ${UPSTREAM_REPO}"
+            exit 1
+          fi
+          release_version="${release_tag#v}"
+
+          git fetch --no-tags "${UPSTREAM_URL}" "refs/tags/${release_tag}"
+          release_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+
+          if git merge-base --is-ancestor "${release_sha}" HEAD; then
+            in_main="true"
+          else
+            in_main="false"
+          fi
+
+          should_sync="false"
+          should_build="false"
+          has_release="${in_main}"
+
+          case "${GITHUB_EVENT_NAME}" in
+            schedule)
+              if [[ "${in_main}" == "false" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
+                should_sync="true"
+                should_build="true"
+                has_release="true"
+                reason="New upstream release ${release_tag} is not yet in main; syncing and building."
+              else
+                reason="Already synced with latest upstream release ${release_tag}; skipping build."
+              fi
+              ;;
+            workflow_dispatch)
+              should_build="true"
+              if [[ "${in_main}" == "false" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
+                should_sync="true"
+                has_release="true"
+                reason="Manual run: syncing new upstream release ${release_tag} and building."
+              else
+                reason="Manual run: already up to date with ${release_tag}; rebuilding current branch."
+              fi
+              ;;
+            push)
+              committer_email="$(git log -1 --format='%ce')"
+              if [[ "${committer_email}" == "41898282+github-actions[bot]@users.noreply.github.com" ]]; then
+                reason="Rebase push from github-actions[bot]; image already built in sync run."
+              else
+                should_build="true"
+                reason="Push to main: rebuilding current main without pulling upstream."
+              fi
+              ;;
+            *)
+              reason="Unsupported event ${GITHUB_EVENT_NAME}; skipping build."
+              ;;
+          esac
+
+          {
+            echo "should_sync=${should_sync}"
+            echo "should_build=${should_build}"
+            echo "release_tag=${release_tag}"
+            echo "release_version=${release_version}"
+            echo "release_sha=${release_sha}"
+            echo "has_release=${has_release}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Upstream release check"
+            echo ""
+            echo "- **Event:** \`${GITHUB_EVENT_NAME}\`"
+            echo "- **Latest upstream release:** \`${release_tag}\` (\`${release_sha::7}\`)"
+            echo "- **Merged into \`main\`:** \`${in_main}\`"
+            echo "- **Decision:** ${reason}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  standalone:
+    name: Sync and build image
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Check out code from GitHub
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Prepare source
+        id: source
+        env:
+          SHOULD_SYNC: ${{ needs.check.outputs.should_sync }}
+          RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
+          RELEASE_VERSION: ${{ needs.check.outputs.release_version }}
+          RELEASE_SHA: ${{ needs.check.outputs.release_sha }}
+          HAS_RELEASE: ${{ needs.check.outputs.has_release }}
+        run: |
+          set -euo pipefail
+
+          base_sha="$(git rev-parse HEAD)"
+
+          if [[ "${SHOULD_SYNC}" == "true" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config merge.fork-wins.driver "git merge-file --theirs %A %O %B"
+            mkdir -p .git/info
+            grep -qxF "voice_support/wake.yaml merge=fork-wins" .git/info/attributes 2>/dev/null \
+              || echo "voice_support/wake.yaml merge=fork-wins" >> .git/info/attributes
+
+            git fetch --no-tags "${UPSTREAM_URL}" "refs/tags/${RELEASE_TAG}"
+            fetched_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+
+            if ! git rebase "${fetched_sha}"; then
+              for file in $(git diff --name-only --diff-filter=U); do
+                echo "::error file=${file}::Conflicts rebasing onto upstream release ${RELEASE_TAG} (${fetched_sha::7})"
+              done
+              git rebase --abort || true
+              echo "::error::Failed to rebase ${base_sha::7} onto upstream release ${RELEASE_TAG} (${fetched_sha::7}): rebase locally and force-push"
+              exit 1
+            fi
+          fi
+
+          revision="$(git rev-parse HEAD)"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/app-voice-support-standalone"
+
+          if [[ "${HAS_RELEASE}" == "true" ]]; then
+            tags="${image}:latest"$'\n'"${image}:${RELEASE_VERSION}"
+            description="Voice Support, Hey Robot only: upstream ${RELEASE_TAG} (${RELEASE_SHA::7}) with ${GITHUB_REPOSITORY} ${revision::7}"
+          else
+            tags="${image}:latest"$'\n'"${image}:sha-${revision::7}"
+            description="Voice Support, Hey Robot only: ${GITHUB_REPOSITORY} ${revision::7}"
+          fi
+
+          {
+            echo "base_sha=${base_sha}"
+            echo "revision=${revision}"
+            echo "image=${image}"
+            echo "description=${description}"
+            echo "tags<<EOF"
+            echo "${tags}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      # Built natively first, to run before anything is published. The
+      # multi-arch build below reuses its layers.
+      - name: Build for the smoke test
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: voice_support
+          target: standalone
+          platforms: linux/amd64
+          build-args: |
+            BUILD_FROM=debian:trixie
+          load: true
+          tags: hey-robot:smoke
+          provenance: false
+
+      # A verifier that fails to start is not an error to the app: it serves
+      # nothing and says so in the log. So ask it what it verifies.
+      - name: Smoke test
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:10900:10900 hey-robot:smoke --no-ctc --no-mdns
+          for _ in $(seq 60); do
+            curl -sf http://127.0.0.1:10900/health > /dev/null && break
+            sleep 2
+          done
+          info="$(curl -sf http://127.0.0.1:10900/info)" || true
+          docker logs smoke
+          docker rm -f smoke > /dev/null
+          echo "${info}" | jq .
+          if ! echo "${info}" | jq -e '[.wake_words[].id] == ["hey_robot"]' > /dev/null; then
+            echo "::error::The image does not verify Hey Robot alone"
+            exit 1
+          fi
+
+      - name: Build and push
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: voice_support
+          target: standalone
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            BUILD_FROM=debian:trixie
+          push: true
+          tags: ${{ steps.source.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.source.outputs.revision }}
+            org.opencontainers.image.description=${{ steps.source.outputs.description }}
+          provenance: false
+
+      - name: Push synced main
+        if: needs.check.outputs.should_sync == 'true'
+        env:
+          BASE_SHA: ${{ steps.source.outputs.base_sha }}
+          HAS_PAT: ${{ secrets.UPSTREAM_SYNC_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+
+          if ! git push --force-with-lease="refs/heads/main:${BASE_SHA}" origin HEAD:main; then
+            if [[ "${HAS_PAT}" != "true" ]]; then
+              echo "::error::Failed to push rebased main: rebasing rewrites the commit containing .github/workflows/hey-robot.yaml, which GITHUB_TOKEN cannot push. Add a PAT with Contents and Workflows write permissions as repository secret UPSTREAM_SYNC_TOKEN."
+            else
+              echo "::error::Failed to push rebased main to origin (refs/heads/main may have changed during the run)."
+            fi
+            exit 1
+          fi
+
+      - name: Write summary
+        env:
+          SHOULD_SYNC: ${{ needs.check.outputs.should_sync }}
+          RELEASE_TAG: ${{ needs.check.outputs.release_tag }}
+          REVISION: ${{ steps.source.outputs.revision }}
+          TAGS: ${{ steps.source.outputs.tags }}
+        run: |
+          {
+            echo "### Hey Robot standalone image"
+            echo ""
+            if [[ "${SHOULD_SYNC}" == "true" ]]; then
+              echo "- **Rebased onto upstream release:** \`${RELEASE_TAG}\`"
+            fi
+            echo "- **Built revision:** \`${REVISION::7}\`"
+            echo "- **Published tags:**"
+            while IFS= read -r tag; do
+              [[ -n "${tag}" ]] && echo "  - \`${tag}\`"
+            done <<< "${TAGS}"
+          } >> "$GITHUB_STEP_SUMMARY"

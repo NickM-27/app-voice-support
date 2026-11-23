@@ -61,6 +61,24 @@ class WakeWordCtc:
 
 
 WAKE_WORDS: dict[str, WakeWordCtc] = {
+    # This fork's wake word, not measured: hey_jarvis's threshold (the lower
+    # of the two "hey" wake words), and the verifier's confusables
+    # (wake.yaml) as rivals. Unlike okay_nabu's, they are real words the model
+    # can tell from "robot". "hey robots" is no spelling: a command starting
+    # with an s ("hey robot, stop") would lose it to the wake phrase.
+    "hey_robot": WakeWordCtc(
+        spellings=("hey robot", "hi robot", "a robot"),
+        threshold=1.0,
+        rivals=tuple(
+            f"hey {word}"
+            for word in (
+                "rabbit", "rebel", "reboot", "robber", "robbie", "robert",
+                "robin", "rocket", "rodeo", "roman", "rover", "rowan",
+                "rubber", "ruby",
+            )
+        )
+        + ("my robot", "the robot"),
+    ),
     "okay_nabu": WakeWordCtc(
         spellings=("okay nabu", "okay naboo", "ok nabu", "ok naboo", "okay now"),
         partial=("okay now",),

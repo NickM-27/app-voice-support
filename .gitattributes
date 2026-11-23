@@ -1,0 +1,14 @@
+# This fork keeps its own wake words (Hey Robot) in wake.yaml, where upstream
+# keeps tuning its own. Where both changed the same lines -- upstream's wake
+# words, which the fork deleted -- the fork's side wins; upstream's changes
+# anywhere else in the file (thresholds, decoder settings) merge as usual.
+#
+# The driver is defined by .github/workflows/hey-robot.yaml for its rebase.
+# Note: `git rebase` swaps %A (upstream) and %B (fork commit being replayed)
+# relative to `git merge`, so rebases use `--theirs`. Because upstream does
+# not have `.gitattributes`, the attribute must also live in
+# `.git/info/attributes` during rebase. To rebase the same way locally:
+#
+#   git config merge.fork-wins.driver 'git merge-file --theirs %A %O %B'
+#   echo 'voice_support/wake.yaml merge=fork-wins' >> .git/info/attributes
+voice_support/wake.yaml merge=fork-wins
