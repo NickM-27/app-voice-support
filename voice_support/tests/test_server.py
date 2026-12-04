@@ -72,7 +72,7 @@ class ScriptedDetector(vad.Detector):
 def hears(monkeypatch, probabilities):
     """Make the endpointer hear this, whatever the audio actually is."""
     monkeypatch.setattr(
-        vad, "make_detector", lambda gain=1.0: ScriptedDetector(probabilities)
+        vad, "make_detector", lambda: ScriptedDetector(probabilities)
     )
 
 
@@ -629,8 +629,8 @@ def test_another_wake_word_at_the_same_time_is_its_own():
 
 
 def test_speech_and_silence_are_reported(monkeypatch):
-    # 0.3 s of speech, then silence: speech starts after 0.2 s of it, and
-    # 1.0 s of silence (0.7 asked for, plus this app's offset) ends it.
+    # 0.3 s of speech, then silence: speech starts after 0.3 s of it, and
+    # 0.5 s of silence ends a command that short (0.7 asked for).
     hears(monkeypatch, [1.0] * 30 + [0.0])
     verifier = FakeVerifier([Verdict(accepted=True)])
 
@@ -653,8 +653,29 @@ def test_speech_and_silence_are_reported(monkeypatch):
     ]
     # Timestamps are milliseconds from the first audio byte of the run, so
     # they count the wake word too
-    assert events[1]["timestamp"] == WAKE_MS + 200
-    assert events[2]["timestamp"] == WAKE_MS + 1300
+    assert events[1]["timestamp"] == WAKE_MS + 300
+    assert events[2]["timestamp"] == WAKE_MS + 800
+
+
+def test_a_long_command_is_given_a_longer_pause(monkeypatch):
+    # 4.5 s of speech: 1.25 s of silence ends it, not 0.5
+    hears(monkeypatch, [1.0] * 450 + [0.0])
+    verifier = FakeVerifier([Verdict(accepted=True)])
+
+    events = run(
+        _run(
+            verifier,
+            start=RunStart(
+                wake_word_phrase="okay nabu",
+                wake_word_audio_ms=WAKE_MS,
+                silence_seconds=0.7,
+            ),
+            command_ms=7000,
+        )
+    )
+
+    assert events[-1]["type"] == "stt-vad-end"
+    assert events[-1]["timestamp"] == WAKE_MS + 4500 + 1250
 
 
 class SlowDetector(ScriptedDetector):
@@ -672,7 +693,7 @@ def test_endpointing_leaves_the_app_free_to_answer_others(monkeypatch):
     Green, the satellite that heard the wake word worse was told another
     answered only after its own 2 s were up."""
     monkeypatch.setattr(
-        vad, "make_detector", lambda gain=1.0: SlowDetector([1.0] * 30 + [0.0])
+        vad, "make_detector", lambda: SlowDetector([1.0] * 30 + [0.0])
     )
 
     async def endpoint_while_ticking():
@@ -754,7 +775,7 @@ def test_a_run_that_starts_at_speech_is_still_endpointed(monkeypatch):
     )
 
     assert [event["type"] for event in events] == ["stt-vad-start", "stt-vad-end"]
-    assert events[0]["timestamp"] == 200
+    assert events[0]["timestamp"] == 300
 
 
 async def _until_the_command_ends(verifier, start, command_ms=2000):
@@ -901,29 +922,17 @@ def test_knows_only_what_it_has():
     assert not verifier.knows("hey jarvis")
 
 
-def test_the_gain_follows_the_command_as_well_as_the_wake_word(monkeypatch):
-    """A command quieter than the wake word is still heard.
-
-    One said into the microphone and the other from across the room left
-    the command 23 dB down, too quiet to be called speech -- and a command
-    that never starts is one that never ends.
-    """
-    seen: list[bytes] = []
-
-    def _loudness(pcm: bytes) -> float:
-        seen.append(pcm)
-        # Pretend the wake word is loud and the command is not
-        return 1.0 if len(seen) == 1 else 12.0
-
-    monkeypatch.setattr("voice.server.vad_gain", _loudness)
+def test_the_endpointer_hears_the_wake_word_and_the_silence_asked_for(monkeypatch):
+    """Only the wake word warms it, not everything before it: what is further
+    back says nothing about how the command will sound."""
     hears(monkeypatch, [1.0] * 30 + [0.0])
 
-    captured: list[float] = []
+    made: list[tuple] = []
     real = vad.Endpointer
 
-    def _remember(*args, **kwargs):
-        captured.append(kwargs["gain"])
-        return real(*args, **kwargs)
+    def _remember(*args):
+        made.append(args)
+        return real(*args)
 
     monkeypatch.setattr("voice.server.Endpointer", _remember)
 
@@ -932,42 +941,13 @@ def test_the_gain_follows_the_command_as_well_as_the_wake_word(monkeypatch):
             FakeVerifier([Verdict(accepted=True)]),
             start=RunStart(
                 wake_word_phrase="okay nabu",
-                wake_word_audio_ms=WAKE_MS,
-                silence_seconds=0.7,
-            ),
-            command_ms=2000,
-        )
-    )
-
-    # Both windows are judged, and the louder of the two wins
-    assert len(seen) == 2
-    assert len(seen[0]) == ms_to_bytes(WAKE_MS)
-    assert len(seen[1]) == ms_to_bytes(vad.GAIN_WINDOW_MS)
-    assert captured == [12.0]
-
-
-def test_a_long_preroll_does_not_set_the_level(monkeypatch):
-    """Only the wake word is judged, not everything before it.
-
-    ``vad_gain`` takes the loudest 32 ms it is given, so a door slam two
-    seconds before anyone spoke would otherwise set the gain.
-    """
-    seen: list[int] = []
-    monkeypatch.setattr(
-        "voice.server.vad_gain", lambda pcm: seen.append(len(pcm)) or 1.0
-    )
-    hears(monkeypatch, [1.0] * 30 + [0.0])
-
-    run(
-        _run(
-            FakeVerifier([Verdict(accepted=True)]),
-            start=RunStart(
-                wake_word_phrase="okay nabu",
                 wake_word_audio_ms=2500,
-                silence_seconds=0.7,
+                silence_seconds=1.25,
             ),
             command_ms=2000,
         )
     )
 
-    assert seen[0] == ms_to_bytes(vad.WAKE_SECONDS * 1000)
+    [(settings, warm)] = made
+    assert settings == vad.for_silence_seconds(1.25)
+    assert len(warm) == ms_to_bytes(vad.WAKE_SECONDS * 1000)

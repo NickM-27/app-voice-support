@@ -141,25 +141,61 @@ Kaldi's end of the phrase. `--no-ctc` keeps it that way.
 
 ## Where the command ends
 
-Silero VAD and microVAD run on the same audio and the louder of the two is
-believed, because each is deaf to things the other hears: a child's commands,
-loud and clear to speech-to-text, were 0.3 s of speech to Silero and left the
-command unstarted for 15 s, where microVAD heard a third of them as speech.
-microVAD in turn hears more of what is not speech.
+Silero VAD and microVAD run on the same audio, because each is deaf to things
+the other hears: a child's commands, loud and clear to speech-to-text, were
+0.3 s of speech to Silero and left the command unstarted for 15 s, where
+microVAD heard a third of them as speech. microVAD in turn hears more of what
+is not speech, so it is believed when it calls a chunk speech and Silero is
+not sure it is silence: it can lift what Silero was unsure of, but not
+overrule it. After the wake word on a Satellite1 it called the room speech,
+up to 0.94, for over a second while Silero scored it below 0.1, which
+started commands in the pause before anything was said; and its
+probabilities fall slowly once speech stops, which held commands open.
+
+Each chunk is speech, silence, or neither: speech at 0.4 or above, silence
+below 0.16, and in between nothing changes. A quiet voice dips into that
+middle band while it is still talking, and when everything short of speech
+counted as silence, those dips cut commands off part way through. The
+command begins after 0.3 s of speech in a row; before then, silence starts
+the count over. 0.2 s in all, however far apart, let a noise in the pause
+after the wake word start a command that the pause then ended.
+
+How much silence ends the command grows with how long it has been: Home
+Assistant's default sensitivity ends a command of up to 1.5 s of speech after
+0.5 s, one of 4 s or more after 1.25 s, and those in between in proportion.
+The other two choices move the whole curve by as much as they differ from the
+default (relaxed 1.05–1.8 s, aggressive 0.3–0.8 s), so they keep their
+spacing — the number is a promise about how long someone may pause, not a
+tuning of this detector.
+
+Silero hears each chunk raised by a gain of its own, up to 6x, because it
+misses speech far below full scale: never so far that the chunk's peak passes
+-6 dBFS, since clipped speech scores lower, and not at all within 4 dB of the
+quietest the run has been, since raised room noise scores in the middle band
+and holds a command open. A microphone switched off — the ~0.25 s of
+near-digital silence some satellites leave while their wake sound plays — is
+not the room, and does not lower that floor. microVAD hears the audio as it
+came: near the room's level the gain changes from chunk to chunk, and
+microVAD scored a quiet "light on" ~0.85 as it came and ~0.05 raised.
+
+A wake sound the microphone does hear arrives just after the split at close
+to full scale, and is held back from both detectors until it is 30 dB below
+its own peak (0.6 s at most). Silero hearing it scored the speech behind it
+~0.05 instead of ~0.73, for the rest of the run.
 
 Two things come from the wake word audio, which the app has in hand because
-the whole run is streamed to it. Silero hears the command raised to a level it
-can work with when the wake word was quiet, and it hears the wake word first —
-started cold at the split it scored a command said straight after the wake
-word ~0.4, where it had heard speech all along ~0.8. Only the detector's copy
-is touched; the audio Home Assistant holds is as it came.
+the whole run is streamed to it. Silero hears the wake word first — started
+cold at the split it scored a command said straight after the wake word
+~0.4, where it had heard speech all along ~0.8 — and the gain learns how
+quiet the room is before the command has begun. Only the detectors' copy is
+touched; the audio Home Assistant holds is as it came.
 
-Home Assistant sends the silence the person's voice activity sensitivity asks
-for, and the app adds a constant to it: that number is calibrated against Home
-Assistant's own segmenter, and against these two detectors the same wait is
-longer. The three choices keep their spacing, which is the part that has to
-survive — it is a promise about how long someone may pause, not a tuning of
-this detector.
+The bands, the start, the gain, the wake sound and the growing silence are
+from [local_openai_stt][], a speech-to-text integration that finds the end of
+speech itself, where they were measured against Silero alone. Replayed over
+its captures (15 recordings, 11 of them commands with a clear end), this app
+ends commands within 0.22 s of where it does, at the median in the same
+place; before, it ended them a median 0.93 s later, and once 0.19 s sooner.
 
 ## The verifier
 
@@ -387,3 +423,4 @@ python3 -m pytest
 ```
 
 [wyoming-wake-kaldi]: https://github.com/OHF-Voice/wyoming-wake-kaldi
+[local_openai_stt]: https://github.com/NickM-27/hass_local_openai_stt
