@@ -39,13 +39,7 @@ from .protocol import (
     bytes_to_ms,
     ms_to_bytes,
 )
-from .vad import (
-    GAIN_WINDOW_MS,
-    WAKE_SECONDS,
-    Endpointer,
-    for_silence_seconds,
-    vad_gain,
-)
+from .vad import WAKE_SECONDS, Endpointer, for_silence_seconds
 from .verify import MoreAudio, Verdict, Verifier, VerifyRequest
 
 _LOGGER = logging.getLogger(__name__)
@@ -471,27 +465,11 @@ class _Run:
 
         split = ms_to_bytes(start.wake_word_audio_ms)
         split_ms = bytes_to_ms(split)
-        head = ms_to_bytes(GAIN_WINDOW_MS)
-        await self.audio.wait_for(split + head)
+        await self.audio.wait_for(split)
         # The wake word, not the whole pre-roll: what is further back than
-        # this sets neither the level nor what Silero carries over.
+        # this says nothing about how the command will sound.
         wake = self.audio.data(max(0, split - ms_to_bytes(WAKE_SECONDS * 1000)), split)
-        command = self.audio.data(split, split + head)
-        silence_seconds = start.silence_seconds
-
-        def endpointer_for() -> tuple[Endpointer, float, float]:
-            # The wake word and the command are not always at the same level
-            # -- one said into the microphone and the other from across the
-            # room -- and a command too quiet to be called speech is one that
-            # never ends.
-            wake_gain = vad_gain(wake)
-            command_gain = vad_gain(command)
-            endpointer = Endpointer(
-                for_silence_seconds(silence_seconds),
-                gain=max(wake_gain, command_gain),
-                warm=wake,
-            )
-            return endpointer, wake_gain, command_gain
+        settings = for_silence_seconds(start.silence_seconds)
 
         # Off the event loop, as is everything the endpointer does below:
         # this run's detectors are made and warmed on the wake word, and the
@@ -500,16 +478,16 @@ class _Run:
         # another satellite's Parakeet encode, in which the app, on the loop,
         # told no other satellite anything: the one that heard the wake word
         # worse was told another answered only after its 2 s were up.
-        endpointer, wake_gain, command_gain = await asyncio.to_thread(endpointer_for)
+        endpointer = await asyncio.to_thread(Endpointer, settings, wake)
+        floor = endpointer.floor_db
         _LOGGER.debug(
-            "%s: endpointing from %d ms (gain %.1f, from wake %.1f and command"
-            " %.1f; %.2fs of silence ends it)",
+            "%s: endpointing from %d ms (room at %s; %.2fs of silence ends a"
+            " short command, %.2fs a long one)",
             timing.satellite_id.get(),
             split_ms,
-            endpointer.gain,
-            wake_gain,
-            command_gain,
-            endpointer.settings.silence_seconds,
+            "?" if floor is None else f"{floor:.0f} dBFS",
+            settings.silence_seconds,
+            settings.long_silence_seconds,
         )
 
         offset = split

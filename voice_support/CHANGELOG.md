@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- A quiet voice is no longer cut off part way through a command. Speech that
+  the voice activity detectors were unsure of counted as silence, so a
+  command said softly could end while it was still being said; now only
+  what they are sure is silence counts, and what they are unsure of neither
+  ends the command nor keeps it going.
+- A pause after the wake word, before you start talking, no longer ends the
+  command before you have said anything. A noise in the pause, or the room
+  itself as microVAD heard it after a Satellite1's wake sound, could start
+  the command, and the pause then ended it. Now the command starts only on
+  0.3 s of speech in a row, microVAD cannot call something speech that
+  Silero is sure is silence, and the silence a Satellite1 leaves while its
+  wake sound plays no longer makes the room behind it sound loud.
+- The pause that ends a command grows with how long you have been talking.
+  At the default sensitivity a short command ends 0.5 s after you stop, and
+  one of 4 s or more after 1.25 s, instead of 1.0 s for every command;
+  relaxed and aggressive move the whole range. Replayed over recordings
+  captured by a speech-to-text integration that finds the end of speech
+  itself, commands end within 0.22 s of where it ends them, instead of a
+  median 0.93 s later.
+- The wake sound, when the microphone hears it, no longer deafens Silero to
+  the command after it.
+
 ## 0.2.2
 
 - Wake words are verified in well under half the time on slower machines, so

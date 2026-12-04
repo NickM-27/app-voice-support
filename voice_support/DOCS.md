@@ -39,8 +39,10 @@ Satellites that do not are unaffected: they wake up exactly as they do today.
 It currently verifies **Okay Nabu**, **Hey Jarvis** and **Hey Mycroft**, in
 English. Any other wake word, including a custom one, is left alone.
 
-How long a pause ends your command is still the **voice assistant
-sensitivity** you set on the satellite. Nothing here is configured.
+How long a pause ends your command still follows the **voice assistant
+sensitivity** you set on the satellite, and grows the longer you have been
+talking: a short command ends soon after you stop, and a long one leaves you
+room to pause and think. Nothing here is configured.
 
 ## If the app is stopped
 
