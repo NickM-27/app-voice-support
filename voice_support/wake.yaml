@@ -195,9 +195,14 @@ wake_words:
       - hey rocket
       - hey rodeo
       - hey roman
-      - hey rover
       - hey rowan
       - hey rubber
       - hey ruby
       - my robot
       - the robot
+
+    # Real wake words often say "hey" quickly or under noise (same overrides as
+    # upstream's calibrated hey_mycroft).
+    thresholds:
+      theta_prefix: 1.2
+      theta_competitor: 0.15
