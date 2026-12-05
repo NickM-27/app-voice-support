@@ -267,17 +267,17 @@ word, and hand the lot to whoever is tuning the verifier. It is
   `utterance` id, and the page shows them as one row: the run that decided
   it (the one that answered; else the clearest the verifier judged), with the
   others nested inside. A run told `answered_elsewhere` is shown as
-  *Answered elsewhere*, not *Rejected*, with who answered and what its own
+  _Answered elsewhere_, not _Rejected_, with who answered and what its own
   verifier made of it: Home Assistant was told it was rejected, but the wake
-  word was answered. `refused_elsewhere` stays *Rejected*, since nobody
+  word was answered. `refused_elsewhere` stays _Rejected_, since nobody
   answered. The counts and the filters are of wake words, by the deciding
   run; a satellite filter keeps a wake word any satellite of it heard.
 - **Tags.** `wake_word` or `not_wake_word`, kept in the recording's JSON.
   Tagging a wake word's row tags every satellite's recording of it, since
   they all heard the same thing; a nested row tags its own, for audio that
   did not carry the wake word as far. The page holds each tag against the
-  verdict: a refused wake word tagged as real was *missed*, an accepted one
-  tagged as not is a *false wake*. A run another satellite answered before
+  verdict: a refused wake word tagged as real was _missed_, an accepted one
+  tagged as not is a _false wake_. A run another satellite answered before
   it was decoded, or one accepted because verifying failed, has no verdict
   to hold a tag against.
 - **The archive.** `GET /api/wake_debug/archive.zip`, or `?tagged=1` for the

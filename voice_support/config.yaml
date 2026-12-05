@@ -25,9 +25,9 @@ ports:
 ports_description:
   "10900/tcp": Wake word verification (HTTP and websocket)
 # The app's page, opened from the sidebar: Home Assistant logs the person in
-# and the app lets in nothing but its ingress proxy.
+# and the app lets in nothing but its ingress proxy. It serves the page on
+# 8099, the port ingress uses unless told otherwise.
 ingress: true
-ingress_port: 8099
 panel_icon: mdi:account-voice
 panel_title: Voice Support
 # Wake words kept for debugging are audio of the household, up to 500 of
