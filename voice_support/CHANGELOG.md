@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The app starts again on x86 CPUs older than x86-64-v2, such as a Proxmox VM
+  with its default CPU type. numpy 2.4 needs SSE4.2 and POPCNT, and the app
+  stopped at startup with `NumPy was built with baseline optimizations:
+  (X86_V2) but your machine doesn't support: (X86_V2)`; it now stays on
+  numpy 2.3.
+- The log, `/info` and mDNS give the app's real version, instead of 0.1.0
+  for every release.
 - A command that does not start with a spoken wake word ends when you stop
   speaking again, instead of after Home Assistant's 15 s deadline. This
   covers follow-up questions, `assist_satellite.ask_question` and

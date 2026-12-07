@@ -128,6 +128,9 @@ ENV PATH="/usr/src/.venv/bin:${PATH}"
 # numpy's OpenBLAS would start a thread per core for the CTC head's small
 # matrix product, on a machine that is also running Home Assistant.
 ENV OPENBLAS_NUM_THREADS=1
+# The version the image is built as, for the log, /info and mDNS.
+ARG BUILD_VERSION=dev
+ENV VOICE_SUPPORT_VERSION=${BUILD_VERSION}
 
 COPY --from=builder /usr/src/lean-local/ ./local/
 COPY --from=builder /usr/src/voice/var/ ./var/
@@ -175,6 +178,9 @@ ENV PATH="/usr/src/.venv/bin:${PATH}"
 # numpy's OpenBLAS would start a thread per core for the CTC head's small
 # matrix product, on a machine that is also running Home Assistant.
 ENV OPENBLAS_NUM_THREADS=1
+# The version the image is built as, for the log, /info and mDNS.
+ARG BUILD_VERSION=dev
+ENV VOICE_SUPPORT_VERSION=${BUILD_VERSION}
 
 COPY --from=builder /usr/src/lean-local/ ./local/
 COPY --from=builder /usr/src/voice/var/ ./var/
