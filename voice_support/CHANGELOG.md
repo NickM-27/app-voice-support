@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - A page in the sidebar, **Voice Support**, for finding out why a wake word
   was refused or let through. With **Keep wake word audio** on, every wake
