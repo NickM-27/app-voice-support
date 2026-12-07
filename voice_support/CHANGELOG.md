@@ -2,13 +2,30 @@
 
 ## Unreleased
 
+- A page in the sidebar, **Voice Support**, for finding out why a wake word
+  was refused or let through. With **Keep wake word audio** on, every wake
+  word a satellite asks the app to verify is kept, accepted or refused: its
+  audio, from up to 5 s before the detection to 1 s after, and what the app
+  made of it. Play each one, see where the satellite, Kaldi and Parakeet put
+  the wake word on its waveform, and tag whether it was really there; the page
+  marks the ones the app got wrong. A wake word several satellites heard is
+  one entry, tagged once, with the satellites that let another answer shown
+  as answered elsewhere rather than rejected. Quiet recordings play louder,
+  so every one is about as loud. **Download** makes a zip of the audio, the
+  tags and the app's details for each, to attach to an issue. The newest 500
+  are kept, and none of them are put in Home Assistant's backups.
+- The container no longer phones home to Microsoft's telemetry endpoint
+  (mobile.events.data.microsoft.com) every few minutes: onnxruntime, the
+  model runtime the app uses for its second opinion, has sent telemetry
+  there by default on Linux since 1.29, and the app now turns it off
+  before the library loads, so no such calls are made at all.
 - The app starts again on x86 CPUs older than x86-64-v2, such as a Proxmox VM
   with its default CPU type. numpy 2.4 needs SSE4.2 and POPCNT, and the app
   stopped at startup with `NumPy was built with baseline optimizations:
   (X86_V2) but your machine doesn't support: (X86_V2)`; it now stays on
   numpy 2.3.
-- The log, `/info` and mDNS give the app's real version, instead of 0.1.0
-  for every release.
+- The app gives its real version, instead of 0.1.0 for every release: in
+  the log, `/info`, mDNS, and the details a wake word download includes.
 - A command that does not start with a spoken wake word ends when you stop
   speaking again, instead of after Home Assistant's 15 s deadline. This
   covers follow-up questions, `assist_satellite.ask_question` and
