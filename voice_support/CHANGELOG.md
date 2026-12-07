@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- A page in the sidebar, **Voice Support**, for finding out why a wake word
+  was refused or let through. With **Keep wake word audio** on, every wake
+  word a satellite asks the app to verify is kept, accepted or refused: its
+  audio, from up to 5 s before the detection to 1 s after, and what the app
+  made of it. Play each one, see where the satellite, Kaldi and Parakeet put
+  the wake word on its waveform, and tag whether it was really there; the page
+  marks the ones the app got wrong. A wake word several satellites heard is
+  one entry, tagged once, with the satellites that let another answer shown
+  as answered elsewhere rather than rejected. Quiet recordings play louder,
+  so every one is about as loud. **Download** makes a zip of the audio, the
+  tags and the app's details for each, to attach to an issue. The newest 500
+  are kept, and none of them are put in Home Assistant's backups.
 - The container no longer phones home to Microsoft's telemetry endpoint
   (mobile.events.data.microsoft.com) every few minutes: onnxruntime, the
   model runtime the app uses for its second opinion, has sent telemetry
