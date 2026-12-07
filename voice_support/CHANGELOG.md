@@ -19,6 +19,23 @@
   model runtime the app uses for its second opinion, has sent telemetry
   there by default on Linux since 1.29, and the app now turns it off
   before the library loads, so no such calls are made at all.
+- A wake word whose decoder fails to start is no longer offered to Home
+  Assistant. Before, it was still offered, and every wake word for it was
+  accepted without being checked. The log says which one is missing.
+- The app starts again on x86 CPUs older than x86-64-v2, such as a Proxmox VM
+  with CPU type `kvm64`. numpy 2.4 needs SSE4.2 and POPCNT, so the app
+  stopped at startup with this error; it now stays on numpy 2.3:
+
+  ```txt
+  NumPy was built with baseline optimizations: (X86_V2) but your machine doesn't support: (X86_V2)
+  ```
+
+  That can't last, so on such a CPU the log now warns that a future version
+  will need x86-64-v2. In a virtual machine, changing the CPU type to `host`
+  is enough.
+
+- The app gives its real version, instead of 0.1.0 for every release: in
+  the log, `/info`, mDNS, and the details a wake word download includes.
 - A command that does not start with a spoken wake word ends when you stop
   speaking again, instead of after Home Assistant's 15 s deadline. This
   covers follow-up questions, `assist_satellite.ask_question` and
