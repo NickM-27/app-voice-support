@@ -49,6 +49,8 @@ export class VoiceApp extends LitElement {
   private _wakeDebug: WakeDebugView | null = null;
 
   @state() private _connected = false;
+  /** What the server said it is, once it has. */
+  @state() private _version: string | null = null;
   @state() private _everConnected = false;
 
   private _stopWatchingDarkMode?: () => void;
@@ -75,6 +77,12 @@ export class VoiceApp extends LitElement {
       }
       header wa-icon {
         font-size: 1.5rem;
+      }
+      header .version {
+        margin-inline-start: auto;
+        font-size: var(--wa-font-size-s);
+        font-weight: var(--wa-font-weight-normal);
+        opacity: 0.8;
       }
       main {
         max-width: 960px;
@@ -127,8 +135,9 @@ export class VoiceApp extends LitElement {
         closeButton: true,
       },
     });
-    this.api.onConnected = () => {
+    this.api.onConnected = (info) => {
       this._connected = true;
+      this._version = info.server_version;
       this._everConnected = true;
       void this._subscribe();
     };
@@ -180,6 +189,13 @@ export class VoiceApp extends LitElement {
       <header>
         <wa-icon library="mdi" name="account-voice"></wa-icon>
         <span>${this._localize("layout.title")}</span>
+        ${
+          this._version
+            ? html`<span class="version">
+                ${this._localize("layout.version", { version: this._version })}
+              </span>`
+            : nothing
+        }
       </header>
       <main>
         ${
