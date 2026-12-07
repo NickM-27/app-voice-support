@@ -76,6 +76,12 @@ English. Any other wake word, including a custom one, is left alone.
 How long a pause ends your command is still the **voice assistant
 sensitivity** you set on the satellite. Nothing here is configured.
 
+On x86-64, a future version will need a CPU with x86-64-v2 (SSE4.2 and POPCNT,
+among others), which most CPUs made since about 2010 have. If Home Assistant
+runs in a virtual machine, its CPU type has to pass these through: in Proxmox,
+a CPU type of `kvm64` hides them, so choose `host` (or `x86-64-v2-AES` or
+newer) instead. This version still runs without it, and says so in its log.
+
 ## If the app is stopped
 
 Nothing stops working. Wake words are accepted without the second look, and

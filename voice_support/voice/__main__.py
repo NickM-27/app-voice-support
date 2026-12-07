@@ -22,7 +22,7 @@ os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 from aiohttp import web
 
-from . import NAME, __version__, vad
+from . import NAME, __version__, cpu, vad
 from .downloads import default_models_dir, ensure_model
 from .mdns import Advertiser
 from .server import build_app
@@ -136,6 +136,15 @@ def main() -> None:
         level=logging.DEBUG if args.debug else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+
+    if missing := cpu.missing_x86_64_v2():
+        _LOGGER.warning(
+            "This CPU does not support x86-64-v2 (missing: %s). This version "
+            "still runs on it, but a future version will not. If Home "
+            "Assistant runs in a virtual machine, change its CPU type to "
+            "'host' (in Proxmox: Hardware > Processors > Type).",
+            " ".join(missing),
+        )
 
     asyncio.run(_run(args))
 

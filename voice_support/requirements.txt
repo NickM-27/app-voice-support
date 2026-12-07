@@ -1,6 +1,7 @@
 aiohttp
 # numpy 2.4 and later are built for x86-64-v2 CPUs, and fail to import on
-# older ones, such as a Proxmox VM with its default CPU type.
+# older ones, such as a Proxmox VM with CPU type kvm64. voice/cpu.py warns
+# about such a CPU; lift this when something needs numpy 2.4.
 numpy>=1.26,<2.4
 onnxruntime>=1.20
 pymicro-vad>=2,<3
