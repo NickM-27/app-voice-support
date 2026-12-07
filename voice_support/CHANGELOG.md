@@ -13,7 +13,8 @@
   as answered elsewhere rather than rejected. Quiet recordings play louder,
   so every one is about as loud. **Download** makes a zip of the audio, the
   tags and the app's details for each, to attach to an issue. The newest 500
-  are kept, and none of them are put in Home Assistant's backups.
+  are kept, and none of them are put in Home Assistant's backups. The
+  page shows the app's version in its top right corner.
 - The container no longer phones home to Microsoft's telemetry endpoint
   (mobile.events.data.microsoft.com) every few minutes: onnxruntime, the
   model runtime the app uses for its second opinion, has sent telemetry

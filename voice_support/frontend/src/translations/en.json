@@ -5,7 +5,8 @@
     "cancel": "Cancel",
     "close": "Close",
     "connecting": "Connecting…",
-    "reconnecting": "Reconnecting…"
+    "reconnecting": "Reconnecting…",
+    "version": "Version {version}"
   },
   "debug": {
     "heading": "Wake word debugging",
