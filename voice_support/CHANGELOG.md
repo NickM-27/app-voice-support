@@ -19,6 +19,9 @@
   model runtime the app uses for its second opinion, has sent telemetry
   there by default on Linux since 1.29, and the app now turns it off
   before the library loads, so no such calls are made at all.
+- A wake word whose decoder fails to start is no longer offered to Home
+  Assistant. Before, it was still offered, and every wake word for it was
+  accepted without being checked. The log says which one is missing.
 - The app starts again on x86 CPUs older than x86-64-v2, such as a Proxmox VM
   with its default CPU type. numpy 2.4 needs SSE4.2 and POPCNT, and the app
   stopped at startup with `NumPy was built with baseline optimizations:
