@@ -14,6 +14,15 @@
   on a Home Assistant Green, the Kaldi decode went from a median of about
   260 ms to about 320 ms, and from about 350 ms to about 470 ms for the
   slowest tenth, well inside the Voice PE's 2 s.
+- A wake word let through without being checked now says so. When Home
+  Assistant names a wake word the app has no verifier for, the log says
+  `accepted without a check (unknown_wake_word)`, and with **Keep wake word
+  audio** on, the Voice Support page keeps it as let through unchecked. A run
+  that names a wake word but brings no wake word audio (a button press, a
+  follow-up, a satellite that sends none) logs
+  `not checked (no wake word audio)`. Both used to be accepted without a trace,
+  so a false wake that came through either way could not be told from one the
+  verifier accepted.
 
 ## 0.3.0
 

@@ -119,6 +119,10 @@ class Recording:
     answer: WakeWordEnd | WakeWordRejected | None = None
     """What Home Assistant was told."""
 
+    unchecked: str | None = None
+    """Why it was accepted without being verified, such as
+    ``unknown_wake_word``; None when it was verified."""
+
     answered_after: float | None = None
 
     def heard(self, clarity: float | None, utterance: Utterance) -> None:
@@ -144,7 +148,8 @@ class Recording:
         answer = self.answer
         verdict = self.verdict
         if isinstance(answer, WakeWordEnd):
-            outcome, reason = ACCEPTED, None if verdict is None else verdict.reason
+            outcome = ACCEPTED
+            reason = self.unchecked if verdict is None else verdict.reason
             boundary = answer.wake_word_audio_ms
         elif isinstance(answer, WakeWordRejected):
             outcome, reason, boundary = REJECTED, answer.reason, None
@@ -528,7 +533,8 @@ Each recording:
   `confusable`, or `answered_elsewhere` / `refused_elsewhere` when another
   satellite heard the same wake word better. For an accepted one, set when
   it was accepted for a reason of its own, such as `overturned_last` (the
-  second opinion overturned a refusal) or `timeout`.
+  second opinion overturned a refusal), `timeout`, or `unknown_wake_word`
+  (the app has no verifier for it, so it was let through unchecked).
 - `boundary_ms` -- where Home Assistant was told the wake word ends.
 - `answer_ms` -- how long the app took to answer.
 - `verdict` -- the verifier's own verdict, or null when it never decoded

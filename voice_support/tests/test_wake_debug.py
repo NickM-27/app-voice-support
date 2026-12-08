@@ -54,12 +54,12 @@ async def wake_debug_on(tmp_path, **kwargs) -> WakeDebug:
     return wake_debug
 
 
-async def run_once(wake_debug, verifier, satellite="kitchen", tail_ms=KEEP_AFTER_MS + 500):
+async def run_once(
+    wake_debug, verifier, satellite="kitchen", tail_ms=KEEP_AFTER_MS + 500, phrase="okay nabu"
+):
     """A run whose wake word audio and the tail behind it arrive in one
     frame, so all of it is in by the time the verdict is."""
-    start = RunStart(
-        satellite_id=satellite, wake_word_phrase="okay nabu", wake_word_audio_ms=WAKE_MS
-    )
+    start = RunStart(satellite_id=satellite, wake_word_phrase=phrase, wake_word_audio_ms=WAKE_MS)
     async with TestServer(build_app(verifier, "Voice", "0.1.0", wake_debug=wake_debug)) as server:
         async with ClientSession() as session:
             async with session.ws_connect(server.make_url("/run")) as websocket:
@@ -135,6 +135,21 @@ async def test_a_refused_wake_word_is_kept_with_its_reason(tmp_path):
     assert recording["boundary_ms"] is None
     # Whatever of the tail came before the run ended
     assert recording["audio"]["duration_ms"] == WAKE_MS + 300
+
+
+async def test_a_wake_word_it_cannot_check_is_kept_as_let_through(tmp_path):
+    """No verifier for it, so it was accepted unchecked: the page says so
+    rather than showing an ordinary acceptance."""
+    wake_debug = await wake_debug_on(tmp_path)
+    events = await run_once(wake_debug, FakeVerifier(), phrase="hey jarvis")
+    assert events[0]["type"] == "wake-word-end"
+
+    [recording] = wake_debug.recordings()
+    assert recording["wake_word"] == "hey jarvis"
+    assert recording["outcome"] == "accepted"
+    assert recording["reason"] == "unknown_wake_word"
+    assert recording["verdict"] is None
+    assert recording["boundary_ms"] == WAKE_MS
 
 
 async def test_a_run_that_ends_before_its_verdict_is_kept_unanswered(tmp_path):
