@@ -12,8 +12,9 @@ This app is the other half of that trade. Home Assistant streams it a whole
 interaction's audio, and it answers three questions: was that really the wake
 word, where does the command begin, and where does it end.
 
-It has no interface and nothing to configure. Install it, and Home Assistant
-finds it.
+There is nothing to configure. Install it, and Home Assistant finds it. Its one
+page is for debugging wake words: keeping what satellites heard, tagging it,
+and downloading it (below).
 
 ## What it needs from Home Assistant
 
@@ -68,6 +69,47 @@ lexicon. With it, 91% of those wake words were verified, the child's 88%; of
 near misses the detector fired on ("okay natalie", "okay now", synthesized
 in a room) 21.9% got through against Kaldi's 10.1%, and of 1.5 s windows of
 overheard speech and television 0.29% against 0.19%.
+
+## Which satellite answers
+
+Several satellites in earshot of one person open one run each for the same
+wake word. Verifying them all, first come first served, put the nearest
+satellite behind every other one at the decoder, and Home Assistant then let
+the first one accepted take the wake word. Now the runs of one wake word that
+arrive within 1 s of each other are one utterance (`voice/arbitration.py`,
+from voice-incubator). The satellite that heard it furthest above its
+background answers, and the rest are told `answered_elsewhere`, most without
+being decoded.
+
+How far above the background is the 90th percentile of the wake word audio's
+20 ms frame levels minus the 10th, in dB. A run is verified as soon as it
+arrives if it heard the wake word better than every run already in the
+running. The first one always does: holding it for satellites that may never
+come would slow every wake word in a home with one. A clearer run that
+arrives meanwhile starts at once too, and its verdict decides. A run that
+heard it worse than one already being verified waits, and is decoded only if
+that one is refused. With satellites arriving in an order that has nothing to
+do with distance, N of them start about 1 + 1/2 + ... + 1/N decodes, not N.
+
+A refusal passes the turn to the next clearest still waiting, unless the
+refusing satellite heard it 6 dB clearer than the rest, in which case nobody
+answers. Every run has its answer within 1.5 s, inside Home Assistant's 2 s
+deadline.
+
+In a test with two Voice PEs in one room, arrivals came 16–70 ms apart, and
+the farther one arrived first 3 times in 7. Back when a clearer run waited
+for the one being verified, those three took 416–490 ms to reach a verdict
+against about 290 ms otherwise.
+
+One info line per decision names every satellite, its clarity and how long
+after the first it arrived. That spread is what would justify holding the
+first run briefly, if nearer satellites turn out to arrive too late.
+
+The level is measured on the audio Home Assistant sends. From an ESPHome
+satellite that is the channel its speech-to-text asks for: the non-enhanced
+one for Home Assistant Cloud, which wants neither noise suppression nor
+automatic gain, and the enhanced one otherwise, whose gain control flattens
+how near the talker was.
 
 ## Where the command begins
 
@@ -155,16 +197,125 @@ truncated; sliding only on a pinned split gained +3.8 and +0.7 and took nothing
 from anyone. Audio for the whole run is already arriving, so this is the app
 waiting rather than asking Home Assistant for anything.
 
+### How long it takes
+
+The Voice PE gives up on a verdict 2 s after it starts streaming, and the run
+reaches the app a little after that. On a Home Assistant Green (4x
+Cortex-A55), from the run's first audio to the verdict, over 81 recorded wake
+word windows with the 0.3 s after the detection arriving in real time: a
+median 0.79 s, 0.86 s for the slowest tenth, 1.03 s at most. The same windows
+took 1.32 s, 2.09 s and 3.16 s before the changes below, and 18 of the 81
+took longer than 1.8 s.
+
+- **The Kaldi decode** is about 0.26 s of that on the Green (0.44 s at most).
+  One process, shared by every wake word, runs the neural net once (about
+  70 ms) and each of the four graph searches in a thread of its own, keeping
+  only the best path rather than a lattice (Kaldi's `FasterDecoder`). In two
+  processes with lattices it took 0.57 s, and in one 0.82 s; costs and
+  alignments came out the same. The decoders take 90 MB resident.
+- **The searches are narrowed**: the confusable search is capped at 1500
+  active states (`decoder.confusable_max_active`) instead of none, 17% off;
+  the other three have a beam of 8 instead of 10 (`decoder.beam`), another
+  9%. The confusable search keeps a beam of 10 (`decoder.confusable_beam`):
+  at 8 it accepted 106 of 787 near misses, against 96.
+- **Parakeet's encoder**, about 0.34 s a slice on the Green, runs beside the
+  decode rather than after it, for the second opinion's window and for
+  placement's. Placement reads from 1.5 s before the detection, so it needs
+  nothing from Kaldi until it scores.
+- **When two satellites are verified at once**, the one that heard the wake
+  word better goes first at the decoder and at Parakeet: it is the one that
+  answers. Two satellites 50 ms apart, the later one nearer: the nearer one's
+  verdict took a median 1.16 s, 1.32 s for the slowest tenth and 1.63 s at
+  most, against 1.42, 1.68 and 1.80 s in arrival order, and 1.64, 2.16 and
+  2.82 s before the decoder's threads.
+
+Tried and dropped, for changing nothing: compiling the decoder and Kaldi's
+search for the A55 (`-O3 -mcpu=cortex-a55`), a decoder typed for the graphs'
+`ConstFst`, and taking the best path without determinizing a lattice. The
+search is bound by memory, not by instructions. A 1.2 s window saved 7% and
+changed 305 of 7,042 verdicts both ways; the confusables were measured
+against 1.4 s. Also dropped: a `max_active` below 500 (300 refused 0.2% more
+wake words, 200 0.8% more), splitting the confusables across graphs searched
+side by side (slower: each repeats the filler loop), and two copies of the
+decoder for two satellites (the Green's four cores are already busy).
+
+On a desktop x86 the decode is about 20 ms, and an accepted wake word waits
+mostly for the 0.3 s past the detection that placement reads.
+
+## Debugging wake words
+
+Debug mode keeps every wake word the app is asked to verify, so that someone
+can listen to what was accepted and refused, say which really were the wake
+word, and hand the lot to whoever is tuning the verifier. It is
+`voice/wake_debug.py`, behind the app's page.
+
+- **Turning it on.** The switch on the page (**Voice Support** in the sidebar,
+  through ingress). It is kept in `/data/wake_debug/settings.json`, so it
+  survives restarts and updates.
+- **What is kept.** Every run whose `run-start` names a wake word the app
+  verifies, whatever became of it: accepted, refused, told another satellite
+  answered, or ended before it was decided. The run's audio from up to 5 s
+  before the detection to 1 s after it, as much of that as arrives within 3 s,
+  as a WAV; beside it, a JSON of what the app made of it: the verdict with
+  Kaldi's scores, the second opinion and Parakeet's placement, the boundary
+  sent to Home Assistant, how long the answer took, the clarity, and every
+  satellite that heard the same wake word. Both are written after the run has
+  its answer, in the background, so no run waits on the disk.
+- **How many.** The newest 500. Past that, the oldest untagged recording makes
+  room, and the oldest tagged one only when all are tagged.
+- **One wake word, several satellites.** Runs the arbiter compared share an
+  `utterance` id, and the page shows them as one row: the run that decided
+  it (the one that answered; else the clearest the verifier judged), with the
+  others nested inside. A run told `answered_elsewhere` is shown as
+  _Answered elsewhere_, not _Rejected_, with who answered and what its own
+  verifier made of it: Home Assistant was told it was rejected, but the wake
+  word was answered. `refused_elsewhere` stays _Rejected_, since nobody
+  answered. The counts and the filters are of wake words, by the deciding
+  run; a satellite filter keeps a wake word any satellite of it heard.
+- **Tags.** `wake_word` or `not_wake_word`, kept in the recording's JSON.
+  Tagging a wake word's row tags every satellite's recording of it, since
+  they all heard the same thing; a nested row tags its own, for audio that
+  did not carry the wake word as far. The page holds each tag against the
+  verdict: a refused wake word tagged as real was _missed_, an accepted one
+  tagged as not is a _false wake_. A run another satellite answered before
+  it was decoded, or one accepted because verifying failed, has no verdict
+  to hold a tag against.
+- **The archive.** `GET /api/wake_debug/archive.zip`, or `?tagged=1` for the
+  tagged ones, is a zip streamed as it is written, with no copy on disk:
+  `audio/<id>.wav`, `metadata.json` (the app's version, verifier settings and
+  wake words, and every recording's record), `wake.yaml`, and a README that
+  says what each field means. Home Assistant's own pipeline is not in it: what
+  the app is told about a run is the `run-start`, and that, with what the app
+  did, is what is kept.
+- **Loudness.** Satellites send what their microphones heard: in 31 calls
+  recorded on a Voice PE, the wake word's loudest stretch was at a median of
+  -36 dBFS and as low as -44. Each recording keeps its level
+  (`audio.level_db`, measured as clarity is), and the page plays it with
+  that brought to -20 dBFS, at most 36 dB louder or 12 dB quieter, through a
+  limiter at -3 dBFS. **Even out loudness** switches it off. The WAVs and the
+  archive keep the satellite's own level.
+- **Backups.** `wake_debug/recordings` is in `backup_exclude`: up to 500
+  recordings of the household are not something to copy into every backup.
+  The switch is backed up.
+
+The page is built from `frontend/` with the ESPHome Device Builder's stack and
+look (Lit, Home Assistant's Web Awesome, rspack), served on the ingress port
+(8099) to the Supervisor's ingress proxy and nothing else. It speaks the
+Device Builder's websocket shape over `/ws`, and serves each recording's WAV
+and the archive over HTTP beside it (`voice/ui/server.py`).
+
 ## Failing open
 
 Every failure path accepts the detection: an app that is down, slow, confused,
 or has no model for the wake word. Wrongly accepting costs one unwanted
 command; wrongly refusing costs a device that no longer answers its name. Only
-a verifier that ran and said no refuses.
+a verifier that ran and said no refuses, or another satellite that heard the
+same wake word better and answers it.
 
-The same holds for the command's end. An app that stops answering mid-run
-leaves Home Assistant's own segmenter to find it, because one app going away
-must not leave a command that never ends.
+The same holds for the command's end. An app that goes away mid-run ends the
+command where it went, and one that stays connected but never ends it is cut
+off at Home Assistant's cap of 15 s, because one app going quiet must not
+leave a command that never ends.
 
 ## Building
 
@@ -199,6 +350,25 @@ and add it in Home Assistant from **Settings → Devices & services → Add
 integration → Voice**, which asks for a host and port when there is no
 Supervisor to install an app from. Without `local/` staged it will start and
 report no wake words, which is enough to exercise everything but the decode.
+
+The page is off unless asked for. Build it once, and serve it beside the app;
+recordings go in `--data-dir`, which is `/data` when there is one and `var/`
+otherwise:
+
+```bash
+cd frontend && corepack pnpm install && corepack pnpm build && cd ..
+python3 -m voice --port 10900 --ui-port 8099 --data-dir var
+```
+
+or, while working on the page, run its dev server too (it proxies `/ws` and
+`/api` to 8099):
+
+```bash
+cd frontend && corepack pnpm dev    # http://localhost:5173
+```
+
+The standalone image serves the page the same way: pass `--ui-port`, publish
+the port, and mount a volume at `/data` to keep what it records.
 
 For a development tree, `local/wake-kaldi-tools` and `local/wake-kaldi-models`
 can be symlinks into a wyoming-wake-kaldi checkout rather than copies.

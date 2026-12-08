@@ -60,6 +60,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             BUILD_FROM=debian:trixie
+            BUILD_VERSION=${{ steps.tag.outputs.version }}
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.tag.outputs.version }}

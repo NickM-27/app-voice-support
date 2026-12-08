@@ -56,40 +56,44 @@ resident_decoders: true
 # dominates (on a Pi 4 the acoustic model costs ~95 ms, the four searches
 # 200-500 ms each). Narrowing the search is the second big latency knob.
 #
-# max_active is NOT applied to the confusable graph, whatever you set here --
-# capping it prunes the rival hypothesis that graph exists to find and
-# silently accepts false positives. See README "Performance".
+# beam and max_active are NOT applied to the confusable graph, whatever you
+# set here -- narrowing it prunes the rival hypothesis that graph exists to
+# find and silently accepts false positives. It has confusable_beam and
+# confusable_max_active (0: no cap) instead, which may not be set below beam
+# and max_active. Of 787 near misses the detector fired on, the app accepted
+# 93 uncapped, 95 at 1500 and 110 at 700, and 106 with a confusable_beam of
+# 8; of 6,250 real wake words 92.4% uncapped, 92.5% at 1500. At 1500 the
+# decode on a Home Assistant Green is 17% faster (voice/kaldi/config.py).
 #
-# Set beam: 12.0 and max_active: 2147483647 to restore Kaldi's unnarrowed
-# search; it was measured to give identical costs, alignments, split points
-# and verdicts to these values, at ~1.3x the latency.
+# A beam of 8 for the other three graphs took another 9% off on the Green,
+# and changed no more verdicts than running the same setup twice does.
+#
+# Set beam and confusable_beam to 12.0 and max_active to 2147483647 to
+# restore Kaldi's unnarrowed search; against a beam of 10 it was measured to
+# give identical costs, alignments, split points and verdicts, at ~1.3x the
+# latency.
 decoder:
-  beam: 10.0
+  beam: 8.0
   max_active: 700
+  confusable_beam: 10.0
+  confusable_max_active: 1500
   lattice_beam: 1.0
 
   # How the four graphs are shared out between resident decoder processes.
   # Graphs in one process share that process's acoustic pass (identical for
-  # all of them); graphs in different processes run concurrently. So this
-  # trades duplicated neural-net work against parallelism, and neither
-  # extreme wins. Measured on a Pi 4 (4 cores, 1.4 s window):
+  # all of them), and each graph's search runs in a thread of its own, so
+  # the four searches already run side by side in one process. Graphs in
+  # different processes repeat the acoustic pass and hold another copy of
+  # the model (about 90 MB). On a Home Assistant Green (4x Cortex-A55), one
+  # okay nabu window took a median 283 ms and 410 ms for the slowest tenth
+  # in one process, 323 and 466 ms split as [[kw, bg], [prefix, kwc]]
+  # (both with a beam of 10).
   #
-  #   [[kw, bg, prefix, kwc]]        473 ms    88 MB
-  #   [[kw], [bg], [prefix], [kwc]]  382 ms   350 MB
-  #   [[kw, bg], [prefix, kwc]]      359 ms   176 MB   <- default
-  #
-  # Every graph must appear exactly once. On a machine with more cores than
-  # this, one graph per process is faster.
-  #
-  # This only applies when the one decoder for every wake word cannot be
-  # started, which is the usual arrangement: that one holds every wake
-  # word's graphs and decodes the four its request names, so the acoustic
-  # model -- nearly all of what a decoder costs resident -- is held once
-  # rather than once per wake word per group. Measured here on three wake
-  # words: 142 MB against 572 MB, 119 ms against 82 ms.
+  # Every graph must appear exactly once. The decoders are shared by every
+  # wake word: one process per group, each holding that group's graphs for
+  # all of them and decoding the ones a request names.
   groups:
-    - [kw, bg]
-    - [prefix, kwc]
+    - [kw, bg, prefix, kwc]
 
 models:
   en_US-rhasspy:
@@ -155,19 +159,44 @@ wake_words:
 
     # Pronunciations for words the model's lexicon does not have. Every word
     # used below that is missing from lexicon.db must appear here.
+    #
+    # "nabu" is said three ways, and all three are the wake word: "NAB-oo",
+    # "NAH-boo" and "nuh-BOO". The last two used to be the confusables
+    # "nahbu", "naboo" and "nabou", which made them rivals of the wake word
+    # rather than forms of it -- and an accent that says one of them, or that
+    # the en_US model hears as one of them, lost to them. On the Wake Word
+    # Collective (2,882 English-speaking clips, each cut where
+    # micro_wake_word fires), British speakers were refused 34.5% of the time,
+    # 12.5% of all their clips to "naboo" and 7.7% to "nabby"; Australian and
+    # New Zealand speakers 20.9% to "naboo" alone.
+    #
+    # With these three pronunciations, and "nahbu", "naboo", "nabou" and
+    # "nabby" gone from the confusables:
+    #
+    #                 British  American  Aus/NZ  Irish  "English"
+    #   before         65.5%    73.0%    64.7%   70.0%   70.8%
+    #   after          92.5%    93.1%    93.8%   96.0%   90.9%
+    #
+    # Against 1,200 synthetic hard negatives ("okay now", "okay natalie",
+    # "okay nebula", ...) that skip the first stage, 27 are accepted against
+    # 20 before ("okay nebula" 19 against 14). On 19.6 h of speech, music and
+    # noise at the Voice PE's channels, the detector fires on nothing at 0.4
+    # and both are 0/h down to a cutoff of 0.1; at 0.05 this accepts one
+    # window that was refused by 0.03 on theta_last. The seven recorded false
+    # wakes are still all refused. Raising theta_competitor to 0.16 instead
+    # reaches 80.4% of British wake words and accepts 37 hard negatives.
     pronunciations:
-      nabu: n ˈæ b u
+      nabu:
+        - n ˈæ b u
+        - n ˈɑ b u
+        - n ə b ˈu
       dabu: d ˈæ b u
       labu: l ɑ b ˈu
       mabu: m ɑ b u
       naba: n ˈɑ b ə
-      nabby: n ˈæ b i
       nabo: n ˈɑ b oʊ
-      naboo: n ə b ˌu
-      nabou: n ə b ˈu
       nadu: n ə d ˌu
       nagu: n ɑ ɡ ˈu
-      nahbu: n ˈɑ b u
       nalu: n ˈæ l u
       namu: n ɑ m ˈu
       nanu: n ˈɑ n u
@@ -198,6 +227,12 @@ wake_words:
     # rejections on one VPE channel were this entry, and dropping it is worth
     # 8 points of verification to her and nothing to anyone else.
     #
+    # "okay nahbu", "okay naboo" and "okay nabou" are now pronunciations of
+    # "nabu" (see above). "okay nabby" was removed with them: a British "oo"
+    # is said further forward than an American one, and the en_US model hears
+    # it as the "ee" of "nabby". It cost British speakers 7.7% of their wake
+    # words, and it is not a word anyone says to a speaker.
+    #
     # "okay now" is a different matter and stays: it fires at 0.59 on the same
     # test, which is the one rival in this list that genuinely reaches the
     # verifier.
@@ -211,16 +246,12 @@ wake_words:
       - okay mabu
       - okay maybe
       - okay naba
-      - okay nabby
       - okay nabil
       - okay nabo
-      - okay naboo
-      - okay nabou
       - okay nadia
       - okay nadine
       - okay nadu
       - okay nagu
-      - okay nahbu
       - okay nalu
       - okay name
       - okay namu

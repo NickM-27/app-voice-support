@@ -73,12 +73,24 @@ wedges then takes nothing else with it.
 }
 ```
 
-A phrase may have more text before or after the wake word. It names a wake
-word when the wake word is in it. The app answers with the phrase it was given.
+A phrase may have more text before or after the wake word, such as a
+satellite's `Internal - MWW - Okay Nabu`. It names a wake word when the wake
+word's words are in it, whole and in order; case and the separators between
+words don't count, so `okay nabu 2` names `okay_nabu` and `okaynabu` or
+`nokay nabu` do not. When it names more than one, the one with the most words
+wins. The app answers with the phrase it was given.
 
-The wake word fields are absent when there is no wake word stage — a button
-press, or a satellite that starts at speech-to-text — and the app then only
-endpoints. `silence_seconds` is the user's VAD sensitivity, already resolved
+`wake_word_phrase` names a wake word only when Home Assistant wants it
+verified: the satellite sent wake word audio, and the phrase names a wake
+word the app offered in `/info`. Otherwise it is `null`, and the app only endpoints. That covers a
+button press, a follow-up question, and a satellite that sends no wake word
+audio. `wake_word_audio_ms` is where the detection ended in the audio, `0`
+when there is no wake word audio. It is sent with a wake word Home Assistant
+does not ask to have verified too, because it is still where the command
+starts. Home Assistant 2026.12 names the satellite's wake word even with no
+wake word audio; the app treats a phrase with `wake_word_audio_ms: 0` as no
+wake word, because verifying it would mean waiting for the whole run.
+`silence_seconds` is the user's VAD sensitivity, already resolved
 to seconds by Home Assistant; `null` means do not endpoint at all, which is
 what a run with voice activity detection switched off looks like.
 
@@ -115,6 +127,41 @@ same clock Home Assistant's chunks already carry.
 A rejection ends the run. The app sends nothing else and Home Assistant closes
 the connection.
 
+`reason` is for logs. Besides the verifier's own (`prefix`, `last`,
+`confusable`), two say the run lost to another satellite's run (below):
+`answered_elsewhere`, and `refused_elsewhere` when a satellite that heard the
+wake word clearly better refused it.
+
+## Several satellites, one wake word
+
+Several satellites that hear one wake word open one run each, and nothing in a
+run says the others exist. The app groups them: runs with the same wake word
+whose `run-start`s arrive within 1 s of the first are one utterance, told apart
+by `satellite_id` (a run without one is a satellite of its own).
+
+The satellite that heard the wake word furthest above its background answers.
+The others are sent `wake-word-rejected` with `answered_elsewhere`, most without
+their audio being decoded. A run is verified as soon as it arrives if it heard
+the wake word better than every other run still in the running. That includes
+the first run, and a clearer one that arrives while another is being verified,
+which does not wait for it. A run that heard it worse than one already being
+verified waits, so the nearest satellite never queues at the decoder behind the
+others. No satellite is told anything until the clearest run accepted is known.
+A run that arrives after one was chosen is not verified.
+
+If the clearest run is refused, the next clearest still waiting is verified,
+unless the refusing satellite heard the wake word at least 6 dB more clearly
+than any other run. Then its refusal stands for every run of the utterance
+(`refused_elsewhere`).
+
+Every run of an utterance has its answer within 1.5 s of arriving, inside Home
+Assistant's 2 s deadline. A run still waiting then is told
+`answered_elsewhere`, because the run being verified will answer. A run already
+accepted then answers, because nobody else has.
+
+Home Assistant's own duplicate cooldown still applies, and only the run that
+answers ever reaches it.
+
 The app does not send `stt-start` or `stt-end`. Those are the speech-to-text
 stage, and the app is not running speech-to-text.
 
@@ -135,16 +182,21 @@ it has stopped having opinions, so the connection always closes cleanly.
 ## Who ends the stream
 
 The app is authoritative on endpointing while it is connected. Home Assistant
-keeps its own segmenter constructed but idle, and the first end from any
-source wins — the app, a speech-to-text engine that cuts off early, or the
-input stream running out.
+does not run its own segmenter beside a run that listens, and the first end
+from any source wins: the app, a speech-to-text engine that cuts off early,
+the input stream running out, or Home Assistant's cap of 15 s on the command.
 
 Every event has a deadline, and every deadline fails open. No wake word
 verdict in time and the detection stands as the satellite reported it; no
-`stt-vad-start` and the satellite's own `wake_word_audio_ms` is the boundary;
-no `stt-vad-end` and Home Assistant's segmenter takes over. The app is in the
-path of every run now, not only of detections, so one wedged app must not be
-able to end every interaction. Wrongly accepting costs one unwanted command;
+`stt-vad-start` and the satellite's own `wake_word_audio_ms` is the boundary.
+No `stt-vad-end`, and the command ends where the app went away: it closed the
+connection, sent `error`, or stopped taking audio. An app that stays
+connected and says nothing holds the command to the 15 s cap, so an app that
+endpoints has to answer every run it was asked to endpoint. An app Home
+Assistant cannot reach gets no run, and Home Assistant's own segmenter finds
+the end of the command as it does without the app. The app is in the path of
+every run now, not only of detections, so one wedged app must not be able to
+end every interaction. Wrongly accepting costs one unwanted command;
 wrongly refusing costs an assistant that stops answering its name.
 
 ## Timestamps refer to the audio Home Assistant sent
