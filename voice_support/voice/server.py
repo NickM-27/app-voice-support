@@ -47,7 +47,7 @@ from .vad import (
     for_silence_seconds,
     vad_gain,
 )
-from .verify import MoreAudio, Verdict, Verifier, VerifyRequest
+from .verify import UNKNOWN_WAKE_WORD, MoreAudio, Verdict, Verifier, VerifyRequest
 from .wake_debug import Recording, WakeDebug
 
 _LOGGER = logging.getLogger(__name__)
@@ -316,26 +316,47 @@ class _Run:
     async def _wake_word(self, start: RunStart) -> bool:
         """Judge the detection. False when it was refused and the run ends."""
         phrase = start.wake_word_phrase
-        if (phrase is None) or (not _has_wake_word(start)):
-            # A button press, or a satellite that starts at speech-to-text.
+        if phrase is None:
+            # A satellite that starts at speech-to-text.
             return True
-
-        if not self.verifier.knows(phrase):
-            # Said at once, rather than leaving Home Assistant to sit out its
-            # deadline before falling back to exactly this.
-            await self.send(WakeWordEnd(phrase, start.wake_word_audio_ms))
+        if not _has_wake_word(start):
+            # A button press, a follow-up, or a satellite that sends no wake
+            # word audio: nothing to check. Said in the log all the same, so
+            # that a false wake let through this way can be told apart.
+            _LOGGER.info(
+                "%s: %s: not checked (no wake word audio)",
+                timing.satellite_id.get(),
+                phrase,
+            )
             return True
 
         debug = self.wake_debug
         self.recording = None if debug is None else debug.begin(start, self.verifier)
-        if (debug is None) or (self.recording is None):
-            return await self._verify(start, phrase)
         try:
+            if not self.verifier.knows(phrase):
+                return await self._unchecked(start, phrase)
             return await self._verify(start, phrase)
         finally:
-            # Debug mode keeps it whatever became of it -- accepted, refused,
-            # answered elsewhere, or the run ended first -- in the background.
-            debug.keep(self.recording, self.audio)
+            if (debug is not None) and (self.recording is not None):
+                # Debug mode keeps it whatever became of it -- accepted,
+                # refused, answered elsewhere, or the run ended first -- in
+                # the background.
+                debug.keep(self.recording, self.audio)
+
+    async def _unchecked(self, start: RunStart, phrase: str) -> bool:
+        """Accept a wake word this app has no verifier for. Said at once,
+        rather than leaving Home Assistant to sit out its deadline before
+        falling back to exactly this."""
+        if self.recording is not None:
+            self.recording.unchecked = UNKNOWN_WAKE_WORD
+        await self.send(WakeWordEnd(phrase, start.wake_word_audio_ms))
+        _LOGGER.info(
+            "%s: %s: accepted without a check (%s)",
+            timing.satellite_id.get(),
+            phrase,
+            UNKNOWN_WAKE_WORD,
+        )
+        return True
 
     async def _verify(self, start: RunStart, phrase: str) -> bool:
         """Verify the wake word, beside any other satellite that heard it."""

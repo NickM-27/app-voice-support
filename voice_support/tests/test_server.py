@@ -258,8 +258,10 @@ def test_a_verifier_that_raises_accepts():
     assert events[0]["type"] == "wake-word-end"
 
 
-def test_a_wake_word_it_does_not_know_is_answered_at_once():
-    """Rather than leaving Home Assistant to sit out its deadline."""
+def test_a_wake_word_it_does_not_know_is_answered_at_once(caplog):
+    """Rather than leaving Home Assistant to sit out its deadline, and the
+    log says it went unchecked."""
+    caplog.set_level("INFO", logger="voice.server")
     verifier = FakeVerifier([])
     events = run(
         _run(
@@ -267,6 +269,7 @@ def test_a_wake_word_it_does_not_know_is_answered_at_once():
             start=RunStart(wake_word_phrase="hey jarvis", wake_word_audio_ms=WAKE_MS),
         )
     )
+    assert "hey jarvis: accepted without a check (unknown_wake_word)" in caplog.text
 
     assert events[0] == {
         "type": "wake-word-end",
@@ -817,6 +820,8 @@ def test_a_named_wake_word_without_its_audio_is_not_logged_as_unverified(caplog)
     assert events == []
     assert not verifier.seen
     assert "before verdict" not in caplog.text
+    # It says it went unchecked, which a false wake let through this way needs
+    assert "okay nabu: not checked (no wake word audio)" in caplog.text
 
 
 # ----------------------------------------------------------------------

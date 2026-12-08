@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- Fewer near misses are accepted as "Okay Nabu". The search for the rivals a
+  wake word is checked against ("okay naruto", "okay nebula", ...) is no
+  longer cut short at 1500 active states, which since 0.2.2 could drop a
+  rival before it won. Of 787 made-up near misses that the wake word
+  detector fires on, 31 are accepted instead of 35, and of 3,997 near misses
+  checked whether the detector fires or not, 151 instead of 176 ("okay
+  nebula" 3 times in 500 instead of 19). Real wake words recorded on two
+  Voice PEs are accepted 88.2% of the time instead of 88.5%; all 10 of the
+  extra refusals were with a TV playing. The check takes a little longer:
+  on a Home Assistant Green, the Kaldi decode went from a median of about
+  260 ms to about 320 ms, and from about 350 ms to about 470 ms for the
+  slowest tenth, well inside the Voice PE's 2 s.
+- A wake word let through without being checked now says so. When Home
+  Assistant names a wake word the app has no verifier for, the log says
+  `accepted without a check (unknown_wake_word)`, and with **Keep wake word
+  audio** on, the Voice Support page keeps it as let through unchecked. A run
+  that names a wake word but brings no wake word audio (a button press, a
+  follow-up, a satellite that sends none) logs
+  `not checked (no wake word audio)`. Both used to be accepted without a trace,
+  so a false wake that came through either way could not be told from one the
+  verifier accepted.
 - A satellite that names its wake words with more than the phrase, such as the
   Linux Voice Assistant's `Internal - MWW - Okay Nabu`, now has them verified.
   A name names a wake word when the wake word's words are in it, whole and in

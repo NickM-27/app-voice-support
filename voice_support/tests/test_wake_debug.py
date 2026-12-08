@@ -153,6 +153,21 @@ async def test_a_refused_wake_word_is_kept_with_its_reason(tmp_path):
     assert recording["audio"]["duration_ms"] == WAKE_MS + 300
 
 
+async def test_a_wake_word_it_cannot_check_is_kept_as_let_through(tmp_path):
+    """No verifier for it, so it was accepted unchecked: the page says so
+    rather than showing an ordinary acceptance."""
+    wake_debug = await wake_debug_on(tmp_path)
+    events = await run_once(wake_debug, FakeVerifier(), phrase="hey jarvis")
+    assert events[0]["type"] == "wake-word-end"
+
+    [recording] = wake_debug.recordings()
+    assert recording["wake_word"] == "hey jarvis"
+    assert recording["outcome"] == "accepted"
+    assert recording["reason"] == "unknown_wake_word"
+    assert recording["verdict"] is None
+    assert recording["boundary_ms"] == WAKE_MS
+
+
 async def test_a_run_that_ends_before_its_verdict_is_kept_unanswered(tmp_path):
     wake_debug = await wake_debug_on(tmp_path)
     verifying = asyncio.Event()

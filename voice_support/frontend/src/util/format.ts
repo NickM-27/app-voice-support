@@ -63,6 +63,8 @@ const KNOWN_REASONS = new Set([
   "timeout",
   "error",
   "no_more_audio",
+  "unknown_wake_word",
+  "no_verifier",
 ]);
 
 /** Why it was answered as it was, in words; null when there is nothing to

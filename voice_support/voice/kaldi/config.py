@@ -33,7 +33,7 @@ _TOKEN_RE = re.compile(r"/([^/]+)/|(\S+)")
 DEFAULT_BEAM = 8.0
 DEFAULT_MAX_ACTIVE = 700
 DEFAULT_LATTICE_BEAM = 1.0
-DEFAULT_CONFUSABLE_MAX_ACTIVE = 1500
+DEFAULT_CONFUSABLE_MAX_ACTIVE = 0
 DEFAULT_CONFUSABLE_BEAM = 10.0
 
 # How the four graphs are shared out between resident decoder processes.
@@ -65,17 +65,23 @@ DEFAULT_GROUPS: tuple[tuple[str, ...], ...] = (("kw", "bg", "prefix", "kwc"),)
 # "okay natalie" were accepted as "okay nabu"; uncapped, all three are
 # rejected as confusable.
 #
-# Uncapped, though, kwc is the dearest of the four searches. It gets a cap of
-# its own, `confusable_max_active`, far above the others', and a beam of its
-# own, `confusable_beam`, which the others' narrower one does not reach: at a
-# beam of 8 it let 10 more of the near misses below through ("okay nebula"
-# 25% -> 33%), and a cap of 1000 let 7 more through. On 787 near misses
-# the detector fired on (TTS "okay natalie", "okay nebula", "okay now", ...),
-# the app accepted 93 uncapped, 92 at 3000, 95 at 1500 and 110 at 700 ("okay
-# nebula" 23% -> 34%); of 6,250 real wake words, 92.4% uncapped and 92.5% at
-# 1500. Two runs of the same setup differ by about 5 verdicts. On a Home
-# Assistant Green, two processes' decode went from a median 658 ms and 1070 ms
-# for the slowest tenth to 548 and 883 ms at 1500 (3000: 623 and 1032).
+# Uncapped, though, kwc is the dearest of the four searches. It has a cap of
+# its own, `confusable_max_active` (0: none, the default), which may not be
+# set below the others', and a beam of its own, `confusable_beam`, which the
+# others' narrower one does not reach: at a beam of 8 it let 10 more of 787
+# near misses the detector fired on through ("okay nebula" 25% -> 33%).
+#
+# A cap of 1500 (0.2.2 to 0.3.0) took 17% off the decode on a Home Assistant
+# Green, then in two processes (median 658 -> 548 ms). It also let near
+# misses through: of those 787 (TTS "okay naruto", "okay nebula", "nabu
+# nabu", ...), 35 were accepted against 31 uncapped, and of all 3,997 such
+# clips, with the detection placed after the speech, 176 against 151 ("okay
+# nebula" 19 of 500 against 3). Uncapped costs 10 of 3,426 paired Voice PE
+# wake words, all under TV noise (88.5% -> 88.2% accepted). A cap of 700 let
+# "okay nebula" through a third of the time. Uncapped again, with the four
+# searches in threads of one process, the decode on the Green took a median
+# 23% longer than at 1500 over three rounds of 300 windows (290-370 ms
+# against 250-300 ms) and 90-150 ms more for the slowest tenth.
 UNCAPPED_GRAPHS = frozenset({"kwc"})
 
 DEFAULT_THETA_PREFIX = 0.85
