@@ -205,7 +205,8 @@ Cortex-A55), from the run's first audio to the verdict, over 81 recorded wake
 word windows with the 0.3 s after the detection arriving in real time: a
 median 0.79 s, 0.86 s for the slowest tenth, 1.03 s at most. The same windows
 took 1.32 s, 2.09 s and 3.16 s before the changes below, and 18 of the 81
-took longer than 1.8 s.
+took longer than 1.8 s. Those figures are with the confusable search capped,
+as it was from 0.2.2 to 0.3.0; it is uncapped again now (below).
 
 - **The Kaldi decode** is about 0.26 s of that on the Green (0.44 s at most).
   One process, shared by every wake word, runs the neural net once (about
@@ -213,11 +214,16 @@ took longer than 1.8 s.
   only the best path rather than a lattice (Kaldi's `FasterDecoder`). In two
   processes with lattices it took 0.57 s, and in one 0.82 s; costs and
   alignments came out the same. The decoders take 90 MB resident.
-- **The searches are narrowed**: the confusable search is capped at 1500
-  active states (`decoder.confusable_max_active`) instead of none, 17% off;
-  the other three have a beam of 8 instead of 10 (`decoder.beam`), another
-  9%. The confusable search keeps a beam of 10 (`decoder.confusable_beam`):
-  at 8 it accepted 106 of 787 near misses, against 96.
+- **The searches are narrowed**, except the confusable one: the other three
+  have a beam of 8 instead of 10 (`decoder.beam`), 9% off. The confusable
+  search keeps a beam of 10 (`decoder.confusable_beam`): at 8 it accepted
+  106 of 787 near misses, against 96. It is not capped
+  (`decoder.confusable_max_active: 0`). A cap of 1500 took 17% off the
+  decode, but let near misses through: 35 of the 787 against 31, and 176
+  of 3,997 TTS near misses against 151 ("okay nebula" 19 of 500 against 3).
+  On the Green, over 300 wake word and near-miss windows in three rounds,
+  the decode without the cap took a median 23% longer (290-370 ms against
+  250-300 ms) and 90-150 ms more for the slowest tenth (450-590 ms).
 - **Parakeet's encoder**, about 0.34 s a slice on the Green, runs beside the
   decode rather than after it, for the second opinion's window and for
   placement's. Placement reads from 1.5 s before the detection, so it needs
