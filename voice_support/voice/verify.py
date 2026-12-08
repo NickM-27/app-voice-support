@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .protocol import WakeWordInfo, wake_word_matches
+from .protocol import WakeWordInfo, named_wake_word
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,7 +82,14 @@ class Verifier(ABC):
         Home Assistant names it by the phrase said; the configuration names
         it by an id. Both spellings resolve to the same wake word.
         """
-        return any(wake_word_matches(wake_word, w.id) for w in self.wake_words)
+        return self.wake_word_id(wake_word) is not None
+
+    def wake_word_id(self, phrase: str) -> str | None:
+        """The id of the wake word a phrase names, None when it names none
+        this verifier has a model for. The phrase may have more text around
+        the wake word (``protocol.wake_word_matches``), as a satellite's
+        "Internal - MWW - Okay Nabu" does."""
+        return named_wake_word(phrase, [w.id for w in self.wake_words])
 
     async def start(self) -> None:
         """Load whatever has to be resident. Raises to refuse to run."""

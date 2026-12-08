@@ -13,6 +13,7 @@ is detected, to decide whether to ask satellites for wake word audio.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -205,10 +206,33 @@ def normalize_wake_word(wake_word: str) -> str:
 
 
 def wake_word_matches(phrase: str, wake_word: str) -> bool:
-    """Whether a phrase names a wake word: the wake word is in it, with any
-    text before or after, so "Kitchen - Okay Nabu" names "okay_nabu"."""
-    wanted = normalize_wake_word(wake_word)
-    return re.search(f".*{re.escape(wanted)}.*", normalize_wake_word(phrase)) is not None
+    """Whether a phrase names a wake word: the wake word's words are in it,
+    whole and in order, with any text before or after. Case and what
+    separates the words don't count, so "Internal - MWW - Okay Nabu" and
+    "okay nabu 2" name "okay_nabu", and "okaynabu" or "nokay nabu" do not."""
+    return named_wake_word(phrase, [wake_word]) is not None
+
+
+def named_wake_word(phrase: str, wake_words: Iterable[str]) -> str | None:
+    """Which of ``wake_words`` a phrase names (see ``wake_word_matches``).
+    When it names several, the one with the most words: "hey jarvis" over
+    "jarvis"."""
+    words = _words(phrase)
+    named, most = None, 0
+    for wake_word in wake_words:
+        wanted = _words(wake_word)
+        if len(wanted) > most and any(
+            words[i : i + len(wanted)] == wanted
+            for i in range(len(words) - len(wanted) + 1)
+        ):
+            named, most = wake_word, len(wanted)
+    return named
+
+
+def _words(text: str) -> list[str]:
+    """Letters and digits, split on anything else: "Okay-Nabu_2" is
+    ["okay", "nabu", "2"]."""
+    return re.findall(r"[^\W_]+", text.lower())
 
 
 def _optional_str(value: Any) -> str | None:

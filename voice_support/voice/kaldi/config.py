@@ -15,7 +15,7 @@ from typing import Any
 
 import yaml
 
-from ..protocol import wake_word_matches
+from ..protocol import named_wake_word
 from .lexicon import LexiconError, ModelLexicon
 
 _LOGGER = logging.getLogger(__name__)
@@ -274,9 +274,10 @@ class ServiceConfig:
         if exact is not None:
             return exact
 
-        # A phrase may name more than the wake word, see wake_word_matches. The longest name wins.
-        named = [key for key in self.by_name if wake_word_matches(name, key)]
-        return self.by_name[max(named, key=len)] if named else None
+        # A phrase may have more text around the wake word, as a satellite's
+        # "Internal - MWW - Okay Nabu" does (protocol.wake_word_matches).
+        named = named_wake_word(name, self.by_name)
+        return None if named is None else self.by_name[named]
 
 
 def _normalize_name(name: str) -> str:
