@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Fewer near misses are accepted as "Okay Nabu". The search for the rivals a
   wake word is checked against ("okay naruto", "okay nebula", ...) is no
