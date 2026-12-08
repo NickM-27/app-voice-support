@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Fewer near misses are accepted as "Okay Nabu". The search for the rivals a
+  wake word is checked against ("okay naruto", "okay nebula", ...) is no
+  longer cut short at 1500 active states, which since 0.2.2 could drop a
+  rival before it won. Of 787 made-up near misses that the wake word
+  detector fires on, 31 are accepted instead of 35, and of 3,997 near misses
+  checked whether the detector fires or not, 151 instead of 176 ("okay
+  nebula" 3 times in 500 instead of 19). Real wake words recorded on two
+  Voice PEs are accepted 88.2% of the time instead of 88.5%; all 10 of the
+  extra refusals were with a TV playing. The check takes a little longer:
+  on a Home Assistant Green, the Kaldi decode went from a median of about
+  260 ms to about 320 ms, and from about 350 ms to about 470 ms for the
+  slowest tenth, well inside the Voice PE's 2 s.
+
 ## 0.3.0
 
 - A page in the sidebar, **Voice Support**, for finding out why a wake word
