@@ -144,7 +144,9 @@ wake_words:
 
     # Every id that may appear in a Wyoming `detect` message for this entry.
     # The key itself is always accepted, as is any name with spaces, dashes
-    # or underscores normalized (so "okay nabu" also matches).
+    # or underscores normalized (so "okay nabu" also matches), and any name
+    # with more words around one of these, such as a Linux Voice Assistant's
+    # "Internal - MWW - Okay Nabu".
     names:
       - ok_nabu
       - okay nabu

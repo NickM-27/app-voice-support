@@ -19,7 +19,9 @@ from voice.protocol import (  # noqa: E402
     RunStart,
     WakeWordInfo,
     ms_to_bytes,
+    named_wake_word,
     normalize_wake_word,
+    wake_word_matches,
 )
 from voice.server import build_app  # noqa: E402
 from voice.verify import MoreAudio, Verdict, Verifier  # noqa: E402
@@ -389,6 +391,27 @@ def test_the_nearest_is_verified_and_the_others_are_not_decoded(caplog):
     assert verifier.seen == ["kitchen"]
     assert "okay_nabu: kitchen answers, of 2 satellites" in caplog.text
     assert "office: okay nabu: rejected (answered_elsewhere) without a decode" in caplog.text
+
+
+def test_satellites_naming_one_wake_word_differently_heard_the_same_thing():
+    """A Voice PE says "okay nabu", a Linux Voice Assistant
+    "Internal - MWW - Okay Nabu": one wake word, so the nearest answers."""
+    verifier = SatelliteVerifier(
+        {"kitchen": Verdict(accepted=True), "office": Verdict(accepted=True)}
+    )
+    events = run(
+        _runs(
+            verifier,
+            [
+                ("kitchen", "Internal - MWW - Okay Nabu", wake(1.0)),
+                ("office", "okay nabu", wake(0.1)),
+            ],
+        )
+    )
+
+    assert outcome(events["kitchen"]) == "wake-word-end"
+    assert outcome(events["office"]) == "answered_elsewhere"
+    assert verifier.seen == ["kitchen"]
 
 
 def test_a_nearer_satellite_arriving_later_starts_at_once_and_answers():
@@ -809,6 +832,67 @@ def test_a_named_wake_word_without_its_audio_is_not_logged_as_unverified(caplog)
 )
 def test_one_wake_word_many_spellings(spelling):
     assert normalize_wake_word(spelling) == "okay_nabu"
+
+
+@pytest.mark.parametrize(
+    "phrase, wake_word, matches",
+    [
+        ("okay nabu", "okay_nabu", True),
+        ("Okay Nabu", "okay-nabu", True),
+        ("Internal - MWW - Okay Nabu", "okay_nabu", True),
+        ("Download - OWW - Okay Nabu", "okay_nabu", True),
+        ("Internal - MWW - Hey Jarvis", "hey_jarvis", True),
+        ("Internal - MWW - Hey Jarvis", "okay_nabu", False),
+        ("okay nabu please", "okay_nabu", True),
+        ("so okay nabu", "okay_nabu", True),
+        ("Internal - MWW - Hey Jarvis - 2", "hey_jarvis", True),
+        ("okay nabu 2", "okay_nabu", True),
+        ("Kitchen.Okay-Nabu", "okay_nabu", True),
+        ("nabu", "okay_nabu", False),
+        # Whole words only
+        ("okaynabu", "okay_nabu", False),
+        ("nokay nabu", "okay_nabu", False),
+        ("okay nabus", "okay_nabu", False),
+        ("nabu okay", "okay_nabu", False),
+        ("", "okay_nabu", False),
+    ],
+)
+def test_a_phrase_names_a_wake_word_with_any_text_around_it(phrase, wake_word, matches):
+    assert wake_word_matches(phrase, wake_word) is matches
+
+
+def test_a_phrase_naming_several_names_the_one_with_most_words():
+    candidates = ["jarvis", "hey_jarvis", "okay_nabu"]
+    assert named_wake_word("Internal - MWW - Hey Jarvis", candidates) == "hey_jarvis"
+    assert named_wake_word("Jarvis", candidates) == "jarvis"
+    assert named_wake_word("Hey Mycroft", candidates) is None
+
+
+class HeyJarvisVerifier(FakeVerifier):
+    @property
+    def wake_words(self):
+        return [WakeWordInfo(id="hey_jarvis", phrase="hey jarvis")]
+
+
+def test_a_phrase_with_more_in_front_is_verified_as_the_wake_word():
+    verifier = HeyJarvisVerifier([Verdict(accepted=True, wake_word_audio_ms=940)])
+    start = RunStart(
+        wake_word_phrase="Internal - MWW - Hey Jarvis", wake_word_audio_ms=WAKE_MS
+    )
+    events = run(_run(verifier, start=start))
+
+    assert [request.wake_word_phrase for request, _, _ in verifier.seen] == [
+        "Internal - MWW - Hey Jarvis"
+    ]
+    assert events == [
+        {
+            "type": "wake-word-end",
+            "wake_word_output": {
+                "wake_word_phrase": "Internal - MWW - Hey Jarvis",
+                "wake_word_audio_ms": 940,
+            },
+        }
+    ]
 
 
 def test_knows_only_what_it_has():

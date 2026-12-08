@@ -73,9 +73,16 @@ wedges then takes nothing else with it.
 }
 ```
 
+A phrase may have more text before or after the wake word, such as a
+satellite's `Internal - MWW - Okay Nabu`. It names a wake word when the wake
+word's words are in it, whole and in order; case and the separators between
+words don't count, so `okay nabu 2` names `okay_nabu` and `okaynabu` or
+`nokay nabu` do not. When it names more than one, the one with the most words
+wins. The app answers with the phrase it was given.
+
 `wake_word_phrase` names a wake word only when Home Assistant wants it
-verified: the satellite sent wake word audio, and the app offered the phrase
-in `/info`. Otherwise it is `null`, and the app only endpoints. That covers a
+verified: the satellite sent wake word audio, and the phrase names a wake
+word the app offered in `/info`. Otherwise it is `null`, and the app only endpoints. That covers a
 button press, a follow-up question, and a satellite that sends no wake word
 audio. `wake_word_audio_ms` is where the detection ended in the audio, `0`
 when there is no wake word audio. It is sent with a wake word Home Assistant

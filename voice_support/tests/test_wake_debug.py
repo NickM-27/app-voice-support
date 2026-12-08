@@ -55,11 +55,17 @@ async def wake_debug_on(tmp_path, **kwargs) -> WakeDebug:
 
 
 async def run_once(
-    wake_debug, verifier, satellite="kitchen", tail_ms=KEEP_AFTER_MS + 500, phrase="okay nabu"
+    wake_debug,
+    verifier,
+    satellite="kitchen",
+    tail_ms=KEEP_AFTER_MS + 500,
+    phrase="okay nabu",
 ):
     """A run whose wake word audio and the tail behind it arrive in one
     frame, so all of it is in by the time the verdict is."""
-    start = RunStart(satellite_id=satellite, wake_word_phrase=phrase, wake_word_audio_ms=WAKE_MS)
+    start = RunStart(
+        satellite_id=satellite, wake_word_phrase=phrase, wake_word_audio_ms=WAKE_MS
+    )
     async with TestServer(build_app(verifier, "Voice", "0.1.0", wake_debug=wake_debug)) as server:
         async with ClientSession() as session:
             async with session.ws_connect(server.make_url("/run")) as websocket:
@@ -120,6 +126,16 @@ async def test_an_accepted_wake_word_is_kept_with_what_the_app_made_of_it(tmp_pa
     with wave.open(str(path)) as wav:
         assert wav.getframerate() == 16000
         assert wav.getnframes() == ms_to_bytes(WAKE_MS + KEEP_AFTER_MS) // 2
+
+
+async def test_a_wake_word_named_with_more_text_is_kept_under_its_id(tmp_path):
+    wake_debug = await wake_debug_on(tmp_path)
+    verdict = Verdict(accepted=True, wake_word_audio_ms=1420)
+    await run_once(wake_debug, FakeVerifier(verdict), phrase="Internal - MWW - Okay Nabu")
+
+    [recording] = wake_debug.recordings()
+    assert recording["wake_word"] == "Internal - MWW - Okay Nabu"
+    assert recording["wake_word_id"] == "okay_nabu"
 
 
 async def test_a_refused_wake_word_is_kept_with_its_reason(tmp_path):

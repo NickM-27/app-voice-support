@@ -367,7 +367,9 @@ class _Run:
         # the wake word after all (arbitration.py).
         key = start.satellite_id or f"run {id(self):x}"
         clarity = await self._clarity(start)
-        utterance = self.arbiter.heard(key, phrase, clarity)
+        # By id: satellites may name the same wake word differently.
+        wake_word_id = self.verifier.wake_word_id(phrase) or phrase
+        utterance = self.arbiter.heard(key, wake_word_id, clarity)
         if self.recording is not None:
             self.recording.heard(clarity, utterance)
         if clarity is not None:

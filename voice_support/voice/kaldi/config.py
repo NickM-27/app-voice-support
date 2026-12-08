@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from ..protocol import named_wake_word
 from .lexicon import LexiconError, ModelLexicon
 
 _LOGGER = logging.getLogger(__name__)
@@ -275,7 +276,14 @@ class ServiceConfig:
 
     def resolve(self, name: str) -> WakeWordConfig | None:
         """Look up a name from a `detect` message."""
-        return self.by_name.get(name) or self.by_name.get(_normalize_name(name))
+        exact = self.by_name.get(name) or self.by_name.get(_normalize_name(name))
+        if exact is not None:
+            return exact
+
+        # A phrase may have more text around the wake word, as a satellite's
+        # "Internal - MWW - Okay Nabu" does (protocol.wake_word_matches).
+        named = named_wake_word(name, self.by_name)
+        return None if named is None else self.by_name[named]
 
 
 def _normalize_name(name: str) -> str:

@@ -125,6 +125,9 @@ class Recording:
 
     answered_after: float | None = None
 
+    wake_word_id: str | None = None
+    """The id of the wake word the phrase names; None to go by the phrase."""
+
     def heard(self, clarity: float | None, utterance: Utterance) -> None:
         self.clarity = clarity
         self.utterance = utterance
@@ -162,7 +165,8 @@ class Recording:
                 "time": self.time.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
                 "satellite_id": self.start.satellite_id,
                 "wake_word": self.start.wake_word_phrase,
-                "wake_word_id": normalize_wake_word(self.start.wake_word_phrase or ""),
+                "wake_word_id": self.wake_word_id
+                or normalize_wake_word(self.start.wake_word_phrase or ""),
                 "detection_ms": self.detection_ms,
                 "silence_seconds": self.start.silence_seconds,
                 "outcome": outcome,
@@ -372,6 +376,7 @@ class WakeDebug:
             time=now,
             start=start,
             verifier=verifier.describe(),
+            wake_word_id=verifier.wake_word_id(start.wake_word_phrase or ""),
         )
 
     def keep(self, recording: Recording, audio: Audio) -> None:

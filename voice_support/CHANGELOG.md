@@ -23,6 +23,13 @@
   `not checked (no wake word audio)`. Both used to be accepted without a trace,
   so a false wake that came through either way could not be told from one the
   verifier accepted.
+- A satellite that names its wake words with more than the phrase, such as the
+  Linux Voice Assistant's `Internal - MWW - Okay Nabu`, now has them verified.
+  A name names a wake word when the wake word's words are in it, whole and in
+  order, so `okaynabu` or `nokay nabu` still do not. Satellites that name one
+  wake word differently are still one utterance to arbitrate, so the nearest
+  answers, and the Voice Support page files them under one wake word. Home
+  Assistant has to match names the same way before it asks the app about them.
 
 ## 0.3.0
 
