@@ -60,12 +60,17 @@ resident_decoders: true
 # set here -- narrowing it prunes the rival hypothesis that graph exists to
 # find and silently accepts false positives. It has confusable_beam and
 # confusable_max_active (0: no cap) instead, which may not be set below beam
-# and max_active. Of 787 near misses the detector fired on, the app accepted
-# 93 uncapped, 95 at 1500 and 110 at 700, and 106 with a confusable_beam of
-# 8; of 6,250 real wake words 92.4% uncapped, 92.5% at 1500. At 1500 the
-# decode on a Home Assistant Green is 17% faster (voice/kaldi/config.py).
+# and max_active.
 #
-# A beam of 8 for the other three graphs took another 9% off on the Green,
+# The confusable search is uncapped. Of 787 near misses the detector fired
+# on ("okay naruto", "okay nebula", "nabu nabu", ...), a cap of 1500 accepted
+# 35 and no cap 31; of all 3,997 such clips, with the detection placed after
+# the speech, 176 against 151 ("okay nebula" 19 of 500 against 3). It costs
+# 10 of 3,426 paired Voice PE wake words, all under TV noise (88.5% to
+# 88.2% accepted), and time: see voice/kaldi/config.py. A beam of 8 for it
+# instead of 10 accepted 106 of the 787 near misses, against 96.
+#
+# A beam of 8 for the other three graphs took 9% off on the Green,
 # and changed no more verdicts than running the same setup twice does.
 #
 # Set beam and confusable_beam to 12.0 and max_active to 2147483647 to
@@ -76,7 +81,7 @@ decoder:
   beam: 8.0
   max_active: 700
   confusable_beam: 10.0
-  confusable_max_active: 1500
+  confusable_max_active: 0
   lattice_beam: 1.0
 
   # How the four graphs are shared out between resident decoder processes.
