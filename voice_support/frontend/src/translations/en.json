@@ -75,6 +75,8 @@
     "timeout": "Verifying took too long, so it was let through",
     "error": "Verifying failed, so it was let through",
     "no_more_audio": "The audio stopped, so it was let through",
+    "unknown_wake_word": "Voice Support can't check this wake word, so it was let through",
+    "no_verifier": "Voice Support has nothing to check with, so it was let through",
     "unanswered": "The run ended before Voice Support answered"
   },
   "tag": {

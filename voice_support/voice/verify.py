@@ -26,6 +26,9 @@ from .protocol import WakeWordInfo, normalize_wake_word
 
 _LOGGER = logging.getLogger(__name__)
 
+UNKNOWN_WAKE_WORD = "unknown_wake_word"
+"""Why a wake word was accepted unchecked: this app has no verifier for it."""
+
 
 @dataclass(frozen=True)
 class VerifyRequest:

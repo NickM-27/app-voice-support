@@ -99,6 +99,12 @@ describe("judge", () => {
         })
       )
     ).toBe("no_verdict");
+    // Accepted unchecked: the app has no verifier for this wake word
+    expect(
+      judge(
+        recording({ tag: "not_wake_word", reason: "unknown_wake_word", verdict: null })
+      )
+    ).toBe("no_verdict");
   });
 
   it("goes by the verifier, not by whether the satellite answered", () => {
@@ -344,6 +350,12 @@ describe("reasonText", () => {
     ).toBe("Sounded more like “okay naruto”");
     expect(reasonText(recording(), localize)).toBeNull();
     expect(reasonText(recording({ outcome: "unanswered" }), localize)).toMatch(/ended/);
+  });
+
+  it("says when a wake word was let through unchecked", () => {
+    expect(
+      reasonText(recording({ reason: "unknown_wake_word", verdict: null }), localize)
+    ).toBe("Voice Support can't check this wake word, so it was let through");
   });
 
   it("shows a reason it has no words for as it is", () => {

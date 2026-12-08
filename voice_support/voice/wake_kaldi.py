@@ -76,6 +76,7 @@ from .verify import (
     SPLIT_KALDI,
     SPLIT_NONE,
     SPLIT_PLACED,
+    UNKNOWN_WAKE_WORD,
     MoreAudio,
     Verdict,
     Verifier,
@@ -238,7 +239,7 @@ class KaldiVerifier(Verifier):
         wake = self.config.resolve(request.wake_word_phrase)
         if wake is None or wake.id not in self._decodes:
             # Home Assistant asked about a wake word /info never offered.
-            return Verdict(accepted=True, reason="unknown_wake_word")
+            return Verdict(accepted=True, reason=UNKNOWN_WAKE_WORD)
 
         start, end = self._window(request, len(pcm))
         tail = ms_to_bytes(TAIL_MS)
