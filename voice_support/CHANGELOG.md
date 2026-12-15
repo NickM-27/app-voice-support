@@ -29,6 +29,12 @@
   70.8%, 11.7% start with a stray word instead of 13.0%, and 5.1% lose their
   first word instead of 5.0%. Wake words Kaldi accepted are not affected.
   The log now says where speech-to-text started.
+- The standalone image runs as a user other than root, and on a read-only
+  root filesystem (#40). On start it copied the speech model's settings into
+  the image whether they had changed or not, which a user other than root may
+  not do, so nothing was verified. It now writes only to `/data`, which is
+  writable by any user, and a temporary file for each check; with a read-only
+  root and nothing mounted at `/tmp`, that goes in `/data/tmp`.
 
 ## 0.3.1
 
