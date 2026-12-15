@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - "Okay Nabu" is checked more closely. A wake word the first check refused
   because it sounded more like "okay now" (or another near miss) now gets
@@ -41,6 +41,13 @@
   not do, so nothing was verified. It now writes only to `/data`, which is
   writable by any user, and a temporary file for each check; with a read-only
   root and nothing mounted at `/tmp`, that goes in `/data/tmp`.
+- A wake word whose verifier is named differently from what the satellite
+  says, such as a "Hey Tater" verified as `hey_tater_v10` in an image built
+  with its own wake words, is now checked rather than let through as unknown
+  (#38). The wake words the app ships with are not affected.
+- The app is built on Home Assistant's base image `trixie-2026.11.1`, whose
+  bashio 0.20.0 talks to the Supervisor over its socket when the Supervisor
+  offers one (#41). The standalone image is not affected.
 
 ## 0.3.1
 
