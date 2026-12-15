@@ -13,6 +13,12 @@
   of 39 (0.3.1 measured the same way as this release). Of 138 Okay Nabu
   recordings people sent us, most because the app got them wrong, it now
   gets 109 right instead of 97.
+- "Hey Jarvis" gets the same two checks. The second opinion can now accept
+  a Hey Jarvis the first check refused because it sounded more like a near
+  miss ("hey travis"), and reject one the first check accepted when it is
+  sure that was not it. Of 120 Hey Jarvis recordings one household sent us,
+  116 are now right instead of 109. That household is all we have measured
+  Hey Jarvis on so far.
 - **Wake word sensitivity** on a new **Settings** page in Voice Support:
   **Fewer false wakes**, **Balanced** (the default) or **Fewer misses**, for
   a home where satellites wake up when nobody called them, or don't answer

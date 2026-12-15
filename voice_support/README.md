@@ -64,9 +64,10 @@ A refusal gets a second opinion from Parakeet's CTC head
 (`voice/wake_ratio.py`, from voice-incubator): how much worse "okay nabu"
 explains the pre-roll than ordinary speech does, per frame, with near misses
 as rivals. Below the wake word's threshold the refusal is overturned. For
-Hey Jarvis and Hey Mycroft only a `prefix` or `last` refusal is put to it;
-for Okay Nabu a `confusable` one is too, since Kaldi loses "nabu" to "now"
-on 90 of the 163 real wake words it refuses that way. With it, on the
+Hey Mycroft only a `prefix` or `last` refusal is put to it; for Okay Nabu
+and Hey Jarvis a `confusable` one is too, since Kaldi loses "nabu" to "now"
+on 90 of the 163 real wake words it refuses that way, and refused 3 of one
+household's 52 Hey Jarvis as confusables that Parakeet scored 0.06-0.22. With it, on the
 office-multicap corpus, 91% of those wake words were verified, the child's
 88%.
 
@@ -75,7 +76,10 @@ An Okay Nabu that Kaldi accepts is put to Parakeet as well, which refuses it
 found a confusable that explains it at least 0.03 per frame better than the
 wake phrase, short of the 0.1 that refuses it (`voice/ctc_wake.py`). Most
 real wake words are clear of that margin; most near misses Kaldi accepts are
-not.
+not. A Hey Jarvis that Kaldi accepts is refused above 2.0 only: that
+household's 3 false wakes scored 2.13-2.71, its real wake words Kaldi
+accepted 1.38 at most. There is no Hey Jarvis corpus to check that against
+yet.
 
 The thresholds move with the sensitivity a person picks on the app's page
 (`voice/settings.py`, stored in `<data>/settings.json`). Measured on 1,868
