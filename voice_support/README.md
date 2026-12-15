@@ -173,11 +173,11 @@ detection. Measured the same way, on 1,028 commands said after an "Okay
 Nabu" that was overturned at balanced (office recordings of four speakers,
 each run through the verifier as the app runs it):
 
-| cut                                  | first word intact | first word lost | a stray word first |
-| ------------------------------------ | ----------------- | --------------- | ------------------ |
-| placed                               | 70.8%             | 5.0%            | 13.0%              |
-| placed, at most 0.3 s before (now)   | 72.5%             | 5.1%            | 11.7%              |
-| placed, at most 0.2 s before         | 72.6%             | 5.6%            | 11.2%              |
+| cut                                | first word intact | first word lost | a stray word first |
+| ---------------------------------- | ----------------- | --------------- | ------------------ |
+| placed                             | 70.8%             | 5.0%            | 13.0%              |
+| placed, at most 0.3 s before (now) | 72.5%             | 5.1%            | 11.7%              |
+| placed, at most 0.2 s before       | 72.6%             | 5.6%            | 11.2%              |
 
 It moves 12% of those boundaries (17% after `last`, 9% after `prefix`, 2%
 after `confusable`). A wake word Kaldi accepted keeps its placement: the
