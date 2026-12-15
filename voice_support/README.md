@@ -409,6 +409,14 @@ cd frontend && corepack pnpm dev    # http://localhost:5173
 The standalone image serves the page the same way: pass `--ui-port`, publish
 the port, and mount a volume at `/data` to keep what it records.
 
+The standalone image runs as any user (`user: 3000:3000` in Compose,
+`runAsUser` in Kubernetes). It writes only to `/data`, which a new named
+volume starts out writable by everyone; a bind mount or a Kubernetes volume
+has to be writable by that user (`fsGroup`). It also writes a temporary WAV
+file for every wake word it checks, so on a read-only root
+(`read_only: true`, `readOnlyRootFilesystem: true`) mount a tmpfs at `/tmp`
+too. Without one it falls back to `/data/tmp`.
+
 For a development tree, `local/wake-kaldi-tools` and `local/wake-kaldi-models`
 can be symlinks into a wyoming-wake-kaldi checkout rather than copies.
 `script/stage_build` makes real copies, which is what a Docker build needs.
