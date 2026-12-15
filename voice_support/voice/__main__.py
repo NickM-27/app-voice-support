@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import logging
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -44,6 +45,32 @@ def _default_data_dir() -> Path:
     """The Supervisor's ``/data``, which survives updates."""
     data = Path("/data")
     return data if data.is_dir() else _DIR / "var"
+
+
+def _ensure_temp_dir(data_dir: Path) -> None:
+    """Every decode goes through a temporary WAV file. On a read-only root
+    with nothing mounted at /tmp there is nowhere for it, so the data
+    directory, which has to be writable anyway, lends a folder."""
+    try:
+        tempfile.gettempdir()
+        return
+    except FileNotFoundError:
+        pass
+    folder = data_dir / "tmp"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=folder):
+            pass
+    except OSError as err:
+        _LOGGER.error(
+            "No writable temporary folder, and none in %s either (%s): wake words"
+            " cannot be checked. Mount a tmpfs at /tmp.",
+            data_dir,
+            err,
+        )
+        return
+    tempfile.tempdir = str(folder)
+    _LOGGER.warning("No writable temporary folder; using %s", folder)
 
 
 def _frontend_dir() -> Path | None:
@@ -180,6 +207,7 @@ async def _run(args: argparse.Namespace) -> None:
     _LOGGER.debug("Detectors ready in %.0f ms", (time.monotonic() - began) * 1000)
 
     data_dir = Path(args.data_dir) if args.data_dir else _default_data_dir()
+    _ensure_temp_dir(data_dir)
     wake_config = Path(args.wake_config) if args.wake_config else None
 
     def about() -> dict:

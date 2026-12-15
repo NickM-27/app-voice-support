@@ -153,8 +153,12 @@ COPY wake.yaml config.yaml ./
 COPY voice/ ./voice/
 COPY --from=frontend /usr/src/frontend/dist/ ./frontend/
 
+# The data directory (recordings, settings, the downloaded CTC model),
+# writable by whichever user the container is run as, and what a new named
+# volume mounted here starts out as. The rest of the image is never written.
 RUN \
-    if [ -f voice/kaldi/decoderd/verify_decoderd ]; then \
+    mkdir -m 1777 /data \
+    && if [ -f voice/kaldi/decoderd/verify_decoderd ]; then \
         ldd voice/kaldi/decoderd/verify_decoderd > /dev/null; \
     fi
 
